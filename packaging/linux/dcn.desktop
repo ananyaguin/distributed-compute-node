@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=dcn
+Comment=Share this computer's CPU and GPU with your other computers
+Exec=dcn app
+Icon=dcn
+Terminal=false
+Categories=Utility;Network;
+StartupNotify=false

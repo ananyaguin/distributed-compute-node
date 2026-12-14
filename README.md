@@ -16,45 +16,40 @@ of work to other machines, and run whole apps there.
 
 ## Install
 
-Download the package for each machine from the releases page.
+Download one file for each computer from the releases page and open it.
 
-| System | Package | Install |
+| System | File | Install |
 |---|---|---|
-| Linux (Debian, Ubuntu) | `dcn_<version>_amd64.deb` | `sudo apt install ./dcn_<version>_amd64.deb` |
-| Linux (any) | `dcn_<version>_linux_amd64.tar.gz` | unpack, run `./install.sh` (no root needed) |
-| Windows 10/11 | `dcn_<version>_windows_amd64.zip` | unpack, right-click `install.ps1`, Run with PowerShell |
-| macOS | `dcn_<version>_macos.dmg` | open it, right-click `install.command`, Open |
+| Windows 10/11 | `dcn_<version>_windows_setup.exe` | double-click, Install, Finish |
+| macOS 11 or newer | `dcn_<version>_macos.dmg` | open it, drag dcn to Applications |
+| Ubuntu, Debian | `dcn_<version>_amd64.deb` | double-click, Install (`arm64` for ARM boards) |
 
-The macOS package is not signed with an Apple developer account, so the first time macOS asks you
-to confirm opening it (right-click, Open). The installer clears the download flag on `dcn` so it
-runs from Terminal.
+The installers are not signed with paid publisher certificates, so the first time each system
+asks you to confirm:
 
-Use `arm64` packages for ARM machines (Raspberry Pi, Windows on ARM). The macOS image has both
-Apple Silicon and Intel builds.
+- **Windows:** "Windows protected your PC": click More info, then Run anyway.
+- **macOS:** "dcn cannot be opened": open System Settings, Privacy & Security, and click Open
+  Anyway next to dcn.
 
 ## Start
 
-On the machine that coordinates (the hub):
+Open dcn. Its window offers two choices:
 
-```bash
-dcn up
-```
+- **Start a new group** on one computer, usually the one that is on the most. It opens the group
+  dashboard. Click **Add a machine** to get a code.
+- **Join a group** on every other computer: paste that code and click Join.
 
-It prints a join code. On every other machine:
+That is all. dcn starts by itself at every login and keeps working in the background. Its icon in
+the tray (Windows), menu bar (macOS) or top bar (Linux) has Open dcn, Pause sharing and Quit. A
+laptop running on battery takes no new work unless you tick **Keep working on battery**.
 
-```bash
-dcn join dcn1:eyJ1Ijpb...
-```
+The dashboard shows every computer with its CPU, memory, GPUs and tools, and every job with its
+progress, failure logs and result downloads.
 
-To start dcn at every login, on each machine:
-
-```bash
-dcn service install
-```
-
-`dcn dashboard` opens the cluster in your browser: machines with their CPU, memory, GPUs and
-tools, open apps, and jobs with progress, failure logs and result downloads. `dcn status` shows
-the same in the terminal.
+On Linux the top-bar icon needs an AppIndicator extension, which Ubuntu has built in. Everything
+else in this README uses the `dcn` command, which the Linux and Windows installers include
+(Windows: `%LOCALAPPDATA%\Programs\dcn\dcn.exe`; macOS: `/Applications/dcn.app/Contents/MacOS/dcn`).
+Without the app, `dcn up` runs a group and `dcn join <code>` joins one from a terminal.
 
 ## Run work
 
@@ -104,8 +99,14 @@ What the machine running the app needs:
 | Running the app | Shows | Needs |
 |---|---|---|
 | Linux | single app windows | [Xpra](https://xpra.org) |
-| Windows 10/11 Pro | single app windows (RemoteApp) | `install.ps1 -HostApps` as administrator, which turns on Remote Desktop |
+| Windows 10/11 Pro | single app windows (RemoteApp) | Remote Desktop on (Settings, System, Remote Desktop) and RemoteApp allowed for any program, see below |
 | macOS | the whole screen | Screen Sharing on (System Settings, General, Sharing) |
+
+To allow RemoteApp for any program on Windows, run once in PowerShell as administrator:
+
+```powershell
+New-Item -Force "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Terminal Server\TSAppAllowList" | Set-ItemProperty -Name fDisabledAllowList -Value 1
+```
 
 What the machine showing it uses: Xpra if installed, otherwise your browser (Xpra's web client);
 for Windows apps `mstsc` on Windows, FreeRDP or Remmina on Linux, Windows App on macOS. You sign in
@@ -161,7 +162,8 @@ host apps (direct app links). The dashboard is also on `http://127.0.0.1:7349` o
 ```bash
 go test ./...
 go build -o dcn ./cmd/dcn
-VERSION=0.1.0 packaging/build.sh   # every package into dist/ (needs zip, dpkg-deb, xorriso)
+VERSION=0.2.0 packaging/build.sh            # .deb and Windows setup into dist/ (needs dpkg-deb, makensis)
+VERSION=0.2.0 packaging/macos/build-dmg.sh  # the macOS .dmg, on a Mac
 ```
 
 Pushing a tag `v*` to GitHub builds and publishes the packages (`.github/workflows/release.yml`).

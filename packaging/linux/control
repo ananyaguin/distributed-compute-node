@@ -5,7 +5,7 @@ Maintainer: Ananya Guin <180110570+ananyaguin@users.noreply.github.com>
 Section: net
 Priority: optional
 Recommends: tesseract-ocr, ffmpeg, python3
-Suggests: xpra, blender, freerdp3-x11
+Suggests: xpra, blender, freerdp3-x11, gnome-shell-extension-appindicator
 Description: link your computers into one private compute cluster
  Run jobs (renders, video, OCR, scripts) across the CPUs and GPUs of your
  machines, and open desktop apps on an idle machine with the window shown on
