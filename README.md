@@ -50,7 +50,10 @@ The hub learns from every task it hands out, and acts on what it learns:
      a predicted finish, and reports the speedup when it ends.
    - **Failover drill** (while Heavy compute runs): the busiest machine is taken out for 15
      seconds. It finishes what it holds and the rest of the queue flows to the others.
-5. Switch **Light** or **Dark** at the top right to suit the projector.
+5. For a real workload, run `python3 demo/render.py` on the hub: it renders a 4K fractal image
+   in 120 strips across every machine (about 2,400 CPU-seconds of work) and stitches them into
+   `render.png`. Watch the dashboard while it runs.
+6. Switch **Light** or **Dark** at the top right to suit the projector.
 
 For real failover, close the lid of one laptop (or quit SWARM AI on it) in the middle of a job:
 about 30 seconds later its unfinished tasks run on the others, and every result still arrives
