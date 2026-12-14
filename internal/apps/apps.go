@@ -93,7 +93,7 @@ func Display() string {
 	return ""
 }
 
-// Why explains, for `dcn info`, what this machine needs to host apps.
+// Why explains, for `swarm info`, what this machine needs to host apps.
 func Why() string {
 	switch runtime.GOOS {
 	case "linux":

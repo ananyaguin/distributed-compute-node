@@ -363,3 +363,50 @@ func TestRemovedMachineStaysOut(t *testing.T) {
 		t.Fatalf("revocation lost on restart: %v", err)
 	}
 }
+
+func TestLearnsMachineSpeedAndPredictsJobs(t *testing.T) {
+	s := newState()
+	fast := s.Join(machine("fast", 1, 0), sec(0))
+	slow := s.Join(machine("slow", 1, 0), sec(0))
+	jid, _ := s.Submit(spec(6, api.Needs{}), "admin", sec(0))
+	for i := 0; i < 2; i++ {
+		af, as := poll(s, fast, sec(1)), poll(s, slow, sec(1))
+		rf, rs := done(af[0], "aa"), done(as[0], "bb")
+		rf.ElapsedMs, rs.ElapsedMs = 1000, 3000
+		s.Report(fast, rf, sec(4))
+		s.Report(slow, rs, sec(4))
+	}
+	var sf, ss float64
+	for _, n := range s.Nodes(sec(5)) {
+		if n.Info.Name == "fast" {
+			sf = n.Speed
+		} else {
+			ss = n.Speed
+		}
+	}
+	if !(sf > 1 && ss < 1) {
+		t.Fatalf("speed fast %.2f slow %.2f", sf, ss)
+	}
+	v, _ := s.Job(jid)
+	if v.CPUMs != 8000 || v.EtaSec <= 0 {
+		t.Fatalf("cpu %d eta %d", v.CPUMs, v.EtaSec)
+	}
+}
+
+func TestSlowMachineLeavesAJobsTailToFasterOnes(t *testing.T) {
+	s := newState()
+	fast := s.Join(machine("fast", 4, 0), sec(0))
+	slow := s.Join(machine("slow", 4, 0), sec(0))
+	s.nodes[fast].Speed, s.nodes[slow].Speed = 2, 0.4
+	s.Submit(spec(2, api.Needs{}), "admin", sec(0))
+	if got := poll(s, slow, sec(1)); len(got) != 0 {
+		t.Fatalf("slow machine took %d tail tasks while a faster one had room", len(got))
+	}
+	s.Submit(spec(12, api.Needs{}), "admin", sec(1))
+	if got := poll(s, slow, sec(2)); len(got) == 0 {
+		t.Fatal("slow machine idles while a job has more tasks than the fast one can take")
+	}
+	if got := poll(s, fast, sec(2)); len(got) == 0 {
+		t.Fatal("fast machine got nothing")
+	}
+}

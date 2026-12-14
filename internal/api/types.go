@@ -158,6 +158,9 @@ type JobView struct {
 	Counts  map[string]int `json:"counts"`
 	Spec    JobSpec        `json:"spec"`
 	Tasks   []TaskView     `json:"tasks,omitempty"`
+	CPUMs   int64          `json:"cpuMs"`  // time its finished tasks ran, added up
+	WallMs  int64          `json:"wallMs"` // time since it was submitted (until it ended)
+	EtaSec  int            `json:"etaSec"` // predicted seconds left, 0 if unknown or ended
 }
 
 type NodeView struct {
@@ -168,6 +171,7 @@ type NodeView struct {
 	Done     int       `json:"done"`
 	Strikes  int       `json:"strikes,omitempty"`
 	LastSeen time.Time `json:"lastSeen"`
+	Speed    float64   `json:"speed,omitempty"` // learned: how fast it runs tasks against the others (1 = average)
 }
 
 // Remote apps ("sessions"): an app runs on another machine and its window shows here.

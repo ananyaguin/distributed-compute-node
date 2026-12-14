@@ -2,11 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>dcn</string>
-  <key>CFBundleDisplayName</key><string>dcn</string>
-  <key>CFBundleIdentifier</key><string>net.dcn.app</string>
-  <key>CFBundleExecutable</key><string>dcn</string>
-  <key>CFBundleIconFile</key><string>dcn</string>
+  <key>CFBundleName</key><string>SWARM AI</string>
+  <key>CFBundleDisplayName</key><string>SWARM AI</string>
+  <key>CFBundleIdentifier</key><string>net.swarm-ai.app</string>
+  <key>CFBundleExecutable</key><string>swarm-ai</string>
+  <key>CFBundleIconFile</key><string>swarm-ai</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>@VERSION@</string>
   <key>CFBundleVersion</key><string>@VERSION@</string>

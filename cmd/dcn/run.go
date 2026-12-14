@@ -17,7 +17,7 @@ import (
 	"dcn/internal/presets"
 )
 
-const runUsage = `usage: dcn run [flags] -- <command> [args]
+const runUsage = `usage: swarm run [flags] -- <command> [args]
 
 Runs <command> once per item, spread over the cluster's machines. Items come from one of
 --files, --range or --values. In the command these placeholders are filled in per item:
@@ -28,7 +28,7 @@ Runs <command> once per item, spread over the cluster's machines. Items come fro
   {dir}   the task's folder
 The command runs without a shell, so values stay single arguments; use --shell for pipes.
 
-Example: dcn run --files 'scans/*.png' --needs tesseract -- tesseract {file} {out}/{name}
+Example: swarm run --files 'scans/*.png' --needs tesseract -- tesseract {file} {out}/{name}
 
 Flags:
 `
@@ -159,10 +159,10 @@ func naturalSort(names []string) []string {
 }
 
 var presetUsage = map[string]string{
-	"render": "usage: dcn render scene.blend --frames 1-250 [--chunk 10] [--gpu]\nRenders frames with Blender on every machine that has it; PNGs come back per chunk.\n\nFlags:\n",
-	"video":  "usage: dcn video --files 'clips/*.mov' [--gpu] [--args '-c:v libx265 -crf 26']\nTranscodes each file with ffmpeg (H.264, or NVENC with --gpu) into <name>.mp4.\n\nFlags:\n",
-	"sweep":  "usage: dcn sweep train.py --values 0.1,0.01,0.001 [--gpu]\nRuns `python3 train.py <value> <out folder>` once per value (or --range); whatever it writes to the out folder comes back.\n\nFlags:\n",
-	"ocr":    "usage: dcn ocr --files 'scans/*.png' [--lang eng+hin]\nReads each page with Tesseract; results include all.txt with every page in order.\n\nFlags:\n",
+	"render": "usage: swarm render scene.blend --frames 1-250 [--chunk 10] [--gpu]\nRenders frames with Blender on every machine that has it; PNGs come back per chunk.\n\nFlags:\n",
+	"video":  "usage: swarm video --files 'clips/*.mov' [--gpu] [--args '-c:v libx265 -crf 26']\nTranscodes each file with ffmpeg (H.264, or NVENC with --gpu) into <name>.mp4.\n\nFlags:\n",
+	"sweep":  "usage: swarm sweep train.py --values 0.1,0.01,0.001 [--gpu]\nRuns `python3 train.py <value> <out folder>` once per value (or --range); whatever it writes to the out folder comes back.\n\nFlags:\n",
+	"ocr":    "usage: swarm ocr --files 'scans/*.png' [--lang eng+hin]\nReads each page with Tesseract; results include all.txt with every page in order.\n\nFlags:\n",
 }
 
 func cmdRun(preset string, args []string) error {
@@ -202,7 +202,7 @@ func cmdRun(preset string, args []string) error {
 	name := fs.String("name", "", "job name")
 	merge := fs.String("merge", "", `"text" also joins every .txt result into all.txt`)
 	outDir := fs.String("out", "", "where results go (default ./dcn-<job>)")
-	detach := fs.Bool("detach", false, "submit and return; fetch results later with dcn status")
+	detach := fs.Bool("detach", false, "submit and return; fetch results later with swarm status")
 	fs.Parse(args)
 	argv := fs.Args()
 	if preset != "" {
@@ -311,7 +311,7 @@ func cmdRun(preset string, args []string) error {
 	fmt.Fprintln(os.Stderr)
 	if err != nil {
 		if ctx.Err() != nil {
-			fmt.Fprintf(os.Stderr, "stopped watching; the job keeps running. `dcn cancel %s` stops it.\n", id)
+			fmt.Fprintf(os.Stderr, "stopped watching; the job keeps running. `swarm cancel %s` stops it.\n", id)
 			return nil
 		}
 		return err
@@ -369,7 +369,7 @@ type collector interface {
 
 func finish(c collector, v api.JobView, out string) error {
 	if out == "" {
-		out = "dcn-" + v.ID
+		out = "swarm-" + v.ID
 	}
 	if err := c.Collect(v, out); err != nil {
 		return err
@@ -422,7 +422,7 @@ func cmdStatus(args []string) error {
 		}
 		w.Flush()
 		if v.Status != "running" {
-			fmt.Printf("\nfetch results: dcn status %s --get [folder]\n", v.ID)
+			fmt.Printf("\nfetch results: swarm status %s --get [folder]\n", v.ID)
 		}
 		return nil
 	}
@@ -470,7 +470,7 @@ func cmdStatus(args []string) error {
 
 func cmdCancel(args []string) error {
 	if len(args) != 1 {
-		return errors.New("usage: dcn cancel <job>")
+		return errors.New("usage: swarm cancel <job>")
 	}
 	c, err := hubClient()
 	if err != nil {

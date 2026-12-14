@@ -17,11 +17,11 @@ func runTray(ctx context.Context, quit context.CancelFunc, d *desktop) {
 			icon = appicon.ICO()
 		}
 		systray.SetIcon(icon)
-		systray.SetTooltip("dcn")
-		open := systray.AddMenuItem("Open dcn", "Show the dcn window")
+		systray.SetTooltip("SWARM AI")
+		open := systray.AddMenuItem("Open SWARM AI", "Show the SWARM AI window")
 		pause := systray.AddMenuItemCheckbox("Pause sharing", "This computer takes no new work", d.state().Paused)
 		systray.AddSeparator()
-		exit := systray.AddMenuItem("Quit dcn", "Stop sharing until dcn starts again")
+		exit := systray.AddMenuItem("Quit SWARM AI", "Stop sharing until SWARM AI starts again")
 		go func() {
 			for {
 				select {

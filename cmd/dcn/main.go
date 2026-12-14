@@ -1,4 +1,4 @@
-// dcn links your machines into one private compute cluster. See README.md.
+// swarm (SWARM AI) links your machines into one private compute cluster. See README.md.
 package main
 
 import (
@@ -39,39 +39,39 @@ import (
 	"dcn/internal/web"
 )
 
-const usage = `dcn links your machines into one private compute cluster.
+const usage = `SWARM AI links your computers into one private compute swarm.
 
 Start here (on the machine that coordinates):
-  dcn up                      run the hub and offer this machine's CPU/GPU; prints a join code
+  swarm up                      run the hub and offer this machine's CPU/GPU; prints a join code
 On every other machine:
-  dcn join <code>             join the cluster and start working for it
-  dcn node                    start working again later (after a restart)
+  swarm join <code>             join the cluster and start working for it
+  swarm node                    start working again later (after a restart)
 
 Run work:
-  dcn run [flags] -- <command> [args]    one task per item; see "dcn run -h"
-  dcn render scene.blend --frames 1-250 [--chunk 10] [--gpu]    Blender frames
-  dcn video --files 'clips/*.mov' [--gpu]                       ffmpeg to MP4
-  dcn sweep train.py --values 0.1,0.01 [--gpu]                  a script per value
-  dcn ocr --files 'scans/*.png' [--lang eng]                    Tesseract, merged text
-  dcn open <app> [--on machine]           run an app (chrome, code, idea...) on an idle
+  swarm run [flags] -- <command> [args]    one task per item; see "swarm run -h"
+  swarm render scene.blend --frames 1-250 [--chunk 10] [--gpu]    Blender frames
+  swarm video --files 'clips/*.mov' [--gpu]                       ffmpeg to MP4
+  swarm sweep train.py --values 0.1,0.01 [--gpu]                  a script per value
+  swarm ocr --files 'scans/*.png' [--lang eng]                    Tesseract, merged text
+  swarm open <app> [--on machine]           run an app (chrome, code, idea...) on an idle
                                           machine; its window shows here
-  dcn apps                    which machines offer which apps
-  dcn close <session>         close a remote app
-  dcn status [job]            machines, jobs and apps, or one job in detail
-  dcn cancel <job>            stop a job
-  dcn remove <machine>        drop a machine (lost or stolen); it cannot rejoin with its old token
-  dcn invite [-minutes 60]    a new join code (on the hub machine)
-  dcn dashboard               open the cluster's dashboard in a browser
+  swarm apps                    which machines offer which apps
+  swarm close <session>         close a remote app
+  swarm status [job]            machines, jobs and apps, or one job in detail
+  swarm cancel <job>            stop a job
+  swarm remove <machine>        drop a machine (lost or stolen); it cannot rejoin with its old token
+  swarm invite [-minutes 60]    a new join code (on the hub machine)
+  swarm dashboard               open the cluster's dashboard in a browser
 
 Other:
-  dcn hub                     run only the hub (no work on this machine)
-  dcn hub --plain             a hub on a hosting service (Render), for machines on any network
-  dcn connect <url>           manage a hosted hub from here (needs DCN_SECRET)
-  dcn service install         start at every login (dcn up on the hub machine, else dcn node)
-  dcn service remove          stop starting at login
-  dcn app                     the desktop app: tray icon and window (what the installers start)
-  dcn info                    what this machine offers
-  dcn version
+  swarm hub                     run only the hub (no work on this machine)
+  swarm hub --plain             a hub on a hosting service (Render), for machines on any network
+  swarm connect <url>           manage a hosted hub from here (needs DCN_SECRET)
+  swarm service install         start at every login (swarm up on the hub machine, else swarm node)
+  swarm service remove          stop starting at login
+  swarm app                     the desktop app: tray icon and window (what the installers start)
+  swarm info                    what this machine offers
+  swarm version
 
 Data lives in $DCN_HOME (default: your user config folder/dcn).
 `
@@ -132,10 +132,10 @@ func main() {
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 	default:
-		err = fmt.Errorf("unknown command %q (try: dcn help)", cmd)
+		err = fmt.Errorf("unknown command %q (try: swarm help)", cmd)
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "dcn:", err)
+		fmt.Fprintln(os.Stderr, "swarm:", err)
 		os.Exit(1)
 	}
 }
@@ -151,7 +151,7 @@ func home() string {
 	return filepath.Join(d, "dcn")
 }
 
-// access is how this machine reaches the hub: node/node.json after `dcn join`, hub/access.json on
+// access is how this machine reaches the hub: node/node.json after `swarm join`, hub/access.json on
 // the hub machine (admin).
 type access struct {
 	URLs        []string `json:"urls"`
@@ -212,7 +212,7 @@ func hubClient() (*client.Client, error) {
 	var a access
 	if err := load(adminFile(), &a); err != nil {
 		if err := load(nodeFile(), &a); err != nil {
-			return nil, errors.New("this machine is not in a cluster yet: run `dcn up` or `dcn join <code>`")
+			return nil, errors.New("this machine is not in a cluster yet: run `swarm up` or `swarm join <code>`")
 		}
 	}
 	return client.New(a.URLs, a.Fingerprint, a.Token), nil
@@ -271,9 +271,9 @@ func cmdHub(args []string, withNode bool) error {
 		}
 	}
 	fmt.Printf("hub %s listening on %s\n\n", h.secret.HubID(), h.urls[0])
-	fmt.Printf("On each other machine run (code valid 1 hour, `dcn invite` makes another):\n\n  dcn join %s\n\n", h.srv.JoinCode(time.Hour))
+	fmt.Printf("On each other machine run (code valid 1 hour, `swarm invite` makes another):\n\n  swarm join %s\n\n", h.srv.JoinCode(time.Hour))
 	if !*plain {
-		fmt.Print("Dashboard: dcn dashboard\n\n")
+		fmt.Print("Dashboard: swarm dashboard\n\n")
 	}
 	done := make(chan struct{})
 	if withNode && !*plain {
@@ -387,7 +387,7 @@ func (h *hubRun) close() {
 // cmdConnect makes this machine the admin of a hosted hub, using the hub's secret.
 func cmdConnect(args []string) error {
 	if len(args) != 1 || os.Getenv("DCN_SECRET") == "" {
-		return errors.New("usage: DCN_SECRET=<the hub's secret> dcn connect https://your-hub.onrender.com")
+		return errors.New("usage: DCN_SECRET=<the hub's secret> swarm connect https://your-hub.onrender.com")
 	}
 	secret := auth.Secret(os.Getenv("DCN_SECRET"))
 	u := strings.TrimRight(args[0], "/")
@@ -402,7 +402,7 @@ func cmdConnect(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("connected to hub %s as its admin.\n\nOn each machine that should work for it run:\n\n  dcn join %s\n", secret.HubID(), code)
+	fmt.Printf("connected to hub %s as its admin.\n\nOn each machine that should work for it run:\n\n  swarm join %s\n", secret.HubID(), code)
 	return nil
 }
 
@@ -410,7 +410,7 @@ func cmdDashboard() error {
 	var a access
 	if err := load(adminFile(), &a); err != nil {
 		if err := load(nodeFile(), &a); err != nil {
-			return errors.New("this machine is not in a cluster yet: run `dcn up` or `dcn join <code>`")
+			return errors.New("this machine is not in a cluster yet: run `swarm up` or `swarm join <code>`")
 		}
 	}
 	base := a.Dashboard
@@ -431,7 +431,7 @@ func cmdJoin(args []string) error {
 	worker := workerFlags(fs)
 	fs.Parse(args)
 	if fs.NArg() != 1 {
-		return errors.New("usage: dcn join <code>")
+		return errors.New("usage: swarm join <code>")
 	}
 	j, err := auth.DecodeJoin(fs.Arg(0))
 	if err != nil {
@@ -448,7 +448,7 @@ func cmdJoin(args []string) error {
 	if err := save(nodeFile(), a); err != nil {
 		return err
 	}
-	fmt.Printf("joined hub %s as %s; working for it now (Ctrl+C to stop, `dcn node` to start again)\n", res.HubID, info.Name)
+	fmt.Printf("joined hub %s as %s; working for it now (Ctrl+C to stop, `swarm node` to start again)\n", res.HubID, info.Name)
 	ctx, stop := signalContext()
 	defer stop()
 	runNode(ctx, a, nil)
@@ -458,7 +458,7 @@ func cmdJoin(args []string) error {
 func cmdNode(args []string) error {
 	var a access
 	if err := load(nodeFile(), &a); err != nil {
-		return errors.New("this machine has not joined a cluster: run `dcn join <code>` first")
+		return errors.New("this machine has not joined a cluster: run `swarm join <code>` first")
 	}
 	ctx, stop := signalContext()
 	defer stop()
@@ -518,7 +518,7 @@ func hostApps(ctx context.Context, a access, info *api.NodeInfo) (*tunnel.Server
 		return nil, nil
 	}
 	display := apps.Display()
-	info.Apps = apps.Installed() // reported even without a display, so `dcn open` can say what is missing
+	info.Apps = apps.Installed() // reported even without a display, so `swarm open` can say what is missing
 	if display == "" {
 		log.Printf("not hosting apps: %s", apps.Why())
 		return nil, nil
@@ -554,13 +554,13 @@ func cmdInvite(args []string) error {
 	fs.Parse(args)
 	var a access
 	if err := load(adminFile(), &a); err != nil {
-		return errors.New("run this on the hub machine (where `dcn up` runs)")
+		return errors.New("run this on the hub machine (where `swarm up` runs)")
 	}
 	code, err := client.New(a.URLs, a.Fingerprint, a.Token).Invite(*minutes)
 	if err != nil {
 		return err
 	}
-	fmt.Printf("dcn join %s\n", code)
+	fmt.Printf("swarm join %s\n", code)
 	return nil
 }
 
@@ -574,32 +574,32 @@ func cmdInfo() error {
 
 func cmdService(args []string) error {
 	if len(args) != 1 || (args[0] != "install" && args[0] != "remove") {
-		return errors.New("usage: dcn service install | remove")
+		return errors.New("usage: swarm service install | remove")
 	}
 	if args[0] == "remove" {
 		if err := service.Remove(); err != nil {
 			return err
 		}
-		fmt.Println("dcn no longer starts at login")
+		fmt.Println("swarm no longer starts at login")
 		return nil
 	}
 	run := []string{"node"}
 	if _, err := os.Stat(filepath.Join(home(), "hub", "secret")); err == nil {
 		run = []string{"up"} // this machine is the hub
 	} else if _, err := os.Stat(nodeFile()); err != nil {
-		return errors.New("join a cluster first (dcn join <code>), or start a hub (dcn up)")
+		return errors.New("join a cluster first (swarm join <code>), or start a hub (swarm up)")
 	}
 	msg, err := service.Install(run)
 	if err != nil {
 		return err
 	}
-	fmt.Printf("dcn %s now starts at every login: %s\n", run[0], msg)
+	fmt.Printf("swarm %s now starts at every login: %s\n", run[0], msg)
 	return nil
 }
 
 func cmdRemove(args []string) error {
 	if len(args) != 1 {
-		return errors.New("usage: dcn remove <machine>")
+		return errors.New("usage: swarm remove <machine>")
 	}
 	c, err := hubClient()
 	if err != nil {
@@ -624,9 +624,9 @@ func cmdRemove(args []string) error {
 // cmdIcons writes the app icon files the installers need into a folder.
 func cmdIcons(args []string) error {
 	if len(args) != 1 {
-		return errors.New("usage: dcn icons <folder>")
+		return errors.New("usage: swarm icons <folder>")
 	}
-	for name, b := range map[string][]byte{"dcn.png": appicon.PNG(256), "dcn.ico": appicon.ICO(), "dcn.icns": appicon.ICNS()} {
+	for name, b := range map[string][]byte{"swarm-ai.png": appicon.PNG(256), "swarm-ai.ico": appicon.ICO(), "swarm-ai.icns": appicon.ICNS()} {
 		if err := os.WriteFile(filepath.Join(args[0], name), b, 0o644); err != nil {
 			return err
 		}

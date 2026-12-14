@@ -1,18 +1,80 @@
-# dcn: your computers as one private compute cluster
+# SWARM AI
 
-Install `dcn` on every computer you own (Linux, Windows, macOS) and link them on the same Wi-Fi or
-LAN, or across the internet. Then:
+Every home, lab and college has computers sitting idle while one of them struggles with a render,
+a dataset or a stack of scans. SWARM AI turns all of them into one private compute swarm: install
+it on each computer, click **Start a new group** on one and **Join** on the others, and heavy work
+spreads across every free CPU and GPU, on Wi-Fi, a LAN or the internet.
 
-- **Run heavy work on all of them at once.** Blender renders, video transcodes, OCR of scanned
-  pages, parameter sweeps, or any command over a list of items are cut into tasks and run on the
-  machines that have the CPU, GPU, memory and tools for them.
-- **Open desktop apps on an idle machine.** `dcn open chrome` (or `code`, `idea`, `firefox`...)
-  starts the app on the machine with the most free memory and shows its window on yours, so a
-  weak laptop can use a strong desktop's CPU, RAM and GPU.
+- **Run heavy work on all of them at once.** Blender renders, video transcodes (NVIDIA NVENC), OCR
+  of scanned pages, parameter sweeps, or any command over a list of items are cut into tasks and
+  run on the machines that have the CPU, GPU, memory and tools for them.
+- **Open desktop apps on an idle machine.** `swarm open chrome` (or `code`, `idea`, `firefox`)
+  starts the app on the machine with the most free memory and shows its window on yours.
+- **Watch it live.** The dashboard draws the swarm in real time: tasks fly from the hub to each
+  machine and back, every machine shows how busy it is, and a chart tracks throughput.
 
-A running program cannot move its memory or CPU work to another computer over a network, so dcn
-does not pretend to merge machines into one. It does the two things that work: send whole pieces
-of work to other machines, and run whole apps there.
+A running program cannot move its memory or CPU work to another computer over a network, so SWARM
+AI does not pretend to merge machines into one. It sends whole pieces of work to other machines,
+and runs whole apps there.
+
+## The intelligence in the swarm
+
+The hub learns from every task it hands out, and acts on what it learns:
+
+- **Machine speed.** Each finished task is compared with the job's average, and each machine keeps
+  a smoothed speed score (exponential moving average): 2.0x means twice as fast as the swarm
+  average on the same work.
+- **Finish-time prediction.** Each running job shows when it should finish, from the time its
+  finished tasks took and how many machines are working on it.
+- **Tail-aware scheduling.** Near the end of a job, a machine that learned to be less than half as
+  fast as the best one leaves the last tasks to faster machines that have room, so a slow laptop
+  cannot hold up the whole job.
+- **Measured speedup.** Every job reports the work it did against the time it took: 20x means it
+  finished twenty times faster than on one core.
+- **Self-healing.** A machine that disappears gives its tasks back after its lease runs out; each
+  task commits exactly once. With `--verify`, every task runs on two machines, and a machine whose
+  results others disagree with is quarantined.
+- **Swarm intelligence panel.** The dashboard says in plain words what all this means right now:
+  which machine is fastest, when a job will end, how much faster than one core it ran, what is
+  idle, paused or failing.
+
+## Demo in five minutes
+
+1. Install SWARM AI on two or three computers on the same Wi-Fi (laptops are fine).
+2. On the one you present from, open SWARM AI and click **Start a new group**. Click
+   **Add a machine**, and on each other computer choose **Join a group** and paste the code.
+3. Plug the laptops in, or tick **Keep working on battery** on each.
+4. On the dashboard, click **Demo**:
+   - **Burst**: 200 tasks fan out to every core and come back; the throughput chart climbs.
+   - **Heavy compute**: 48 prime-counting tasks. The swarm learns which machine is fastest, shows
+     a predicted finish, and reports the speedup when it ends.
+   - **Failover drill** (while Heavy compute runs): the busiest machine is taken out for 15
+     seconds. It finishes what it holds and the rest of the queue flows to the others.
+5. Switch **Light** or **Dark** at the top right to suit the projector.
+
+For real failover, close the lid of one laptop (or quit SWARM AI on it) in the middle of a job:
+about 30 seconds later its unfinished tasks run on the others, and every result still arrives
+exactly once.
+
+## Testing it
+
+Automated: `go test ./...` runs every unit and end-to-end test: scheduling, leases and failover,
+the learning and tail rules, the sandbox (which proves a task cannot read your home folder or use
+the network), the relay for remote apps, and the app's setup window.
+
+By hand, on one computer:
+
+1. Open SWARM AI and click **Start a new group**. The dashboard opens with one machine.
+2. Click **Demo**, then **Burst**. The machine's ring fills, tasks per minute rises, the job
+   reaches 200/200 and shows its speedup.
+3. Click the job's ID to see which machine ran each task and how long it took.
+4. Click **Pause** on the machine: it takes no new tasks and the Swarm intelligence panel says so.
+   Click **Resume**.
+5. In a terminal, `swarm run --range 1-1 -- cat ~/.bashrc` must fail: tasks cannot read your
+   home folder.
+
+With a second computer, also check: it appears within seconds after Join; work splits between
+both; and when you quit SWARM AI on it in the middle of a job, its tasks finish on the first one.
 
 ## Install
 
@@ -20,51 +82,52 @@ Download one file for each computer from the releases page and open it.
 
 | System | File | Install |
 |---|---|---|
-| Windows 10/11 | `dcn_<version>_windows_setup.exe` | double-click, Install, Finish |
-| macOS 11 or newer | `dcn_<version>_macos.dmg` | open it, drag dcn to Applications |
-| Ubuntu, Debian | `dcn_<version>_amd64.deb` | double-click, Install (`arm64` for ARM boards) |
+| Windows 10/11 | `swarm-ai_<version>_windows_setup.exe` | double-click, Install, Finish |
+| macOS 11 or newer | `swarm-ai_<version>_macos.dmg` | open it, drag SWARM AI to Applications |
+| Ubuntu, Debian | `swarm-ai_<version>_amd64.deb` | double-click, Install (`arm64` for ARM boards) |
 
 The installers are not signed with paid publisher certificates, so the first time each system
 asks you to confirm:
 
 - **Windows:** "Windows protected your PC": click More info, then Run anyway.
-- **macOS:** "dcn cannot be opened": open System Settings, Privacy & Security, and click Open
-  Anyway next to dcn.
+- **macOS:** "SWARM AI cannot be opened": open System Settings, Privacy & Security, and click
+  Open Anyway.
 
 ## Start
 
-Open dcn. Its window offers two choices:
+Open SWARM AI. Its window offers two choices:
 
 - **Start a new group** on one computer, usually the one that is on the most. It opens the group
   dashboard. Click **Add a machine** to get a code.
 - **Join a group** on every other computer: paste that code and click Join.
 
-That is all. dcn starts by itself at every login and keeps working in the background. Its icon in
-the tray (Windows), menu bar (macOS) or top bar (Linux) has Open dcn, Pause sharing and Quit. A
+That is all. SWARM AI starts by itself at every login and keeps working in the background. Its icon in
+the tray (Windows) or top bar (Linux) has Open SWARM AI, Pause sharing and Quit; on macOS, open
+SWARM AI again to show its window, which has Quit. A
 laptop running on battery takes no new work unless you tick **Keep working on battery**.
 
 The dashboard shows every computer with its CPU, memory, GPUs and tools, and every job with its
 progress, failure logs and result downloads.
 
 On Linux the top-bar icon needs an AppIndicator extension, which Ubuntu has built in. Everything
-else in this README uses the `dcn` command, which the Linux and Windows installers include
-(Windows: `%LOCALAPPDATA%\Programs\dcn\dcn.exe`; macOS: `/Applications/dcn.app/Contents/MacOS/dcn`).
-Without the app, `dcn up` runs a group and `dcn join <code>` joins one from a terminal.
+else in this README uses the `swarm` command, which the Linux and Windows installers include
+(Windows: `%LOCALAPPDATA%\Programs\SWARM AI\swarm.exe`; macOS: `"/Applications/SWARM AI.app/Contents/MacOS/swarm-arm64"`, or `swarm-x86_64` on Intel).
+Without the app, `swarm up` runs a group and `swarm join <code>` joins one from a terminal.
 
 ## Run work
 
 ```bash
-dcn ocr --files 'scans/*.png'                     # text of every page, plus all.txt in page order
-dcn video --files 'clips/*.mov' --gpu             # H.264 MP4s, NVIDIA NVENC on GPU machines
-dcn render scene.blend --frames 1-250 --chunk 10 --gpu   # PNG frames from Blender (CUDA)
-dcn sweep train.py --values 0.1,0.01,0.001 --gpu  # python3 train.py <value> <out folder>, once per value
+swarm ocr --files 'scans/*.png'                     # text of every page, plus all.txt in page order
+swarm video --files 'clips/*.mov' --gpu             # H.264 MP4s, NVIDIA NVENC on GPU machines
+swarm render scene.blend --frames 1-250 --chunk 10 --gpu   # PNG frames from Blender (CUDA)
+swarm sweep train.py --values 0.1,0.01,0.001 --gpu  # python3 train.py <value> <out folder>, once per value
 ```
 
-Any command works with `dcn run`, once per item:
+Any command works with `swarm run`, once per item:
 
 ```bash
-dcn run --range 1-1000 --needs python3 -- python3 simulate.py --seed {item} --out {out}
-dcn run --files 'data/*.csv' --with model.py -- python3 {dir}/model.py {file} {out}/{name}.json
+swarm run --range 1-1000 --needs python3 -- python3 simulate.py --seed {item} --out {out}
+swarm run --files 'data/*.csv' --with model.py -- python3 {dir}/model.py {file} {out}/{name}.json
 ```
 
 | Placeholder | Becomes |
@@ -80,18 +143,18 @@ Items come from `--files`, `--range`, `--values` or `--values-file`. Useful flag
 `--cpus N`, `--mem MB` (also the task's memory limit), `--needs blender,ffmpeg`, `--timeout 30m`,
 `--verify` (run every task on two machines and keep the result they agree on), `--net` (allow the
 network), `--shell` (run through `sh`/`cmd` for pipes), `--detach`. Results land in
-`./dcn-<job>/<item>/`.
+`./swarm-<job>/<item>/`.
 
 The command runs without a shell unless you pass `--shell`, so an item containing spaces or `;`
-stays one argument. If no online machine has the tool or GPU a job needs, dcn says so and the job
+stays one argument. If no online machine has the tool or GPU a job needs, SWARM AI says so and the job
 waits for one.
 
 ## Open apps on another machine
 
 ```bash
-dcn apps                 # which machine offers which apps
-dcn open chrome          # on the best idle machine; its window shows here
-dcn open code --on desk  # on a machine you choose
+swarm apps                 # which machine offers which apps
+swarm open chrome          # on the best idle machine; its window shows here
+swarm open code --on desk  # on a machine you choose
 ```
 
 What the machine running the app needs:
@@ -110,11 +173,11 @@ New-Item -Force "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Terminal Ser
 
 What the machine showing it uses: Xpra if installed, otherwise your browser (Xpra's web client);
 for Windows apps `mstsc` on Windows, FreeRDP or Remmina on Linux, Windows App on macOS. You sign in
-to a Windows machine with one of its own Windows accounts; dcn never handles passwords.
+to a Windows machine with one of its own Windows accounts; SWARM AI never handles passwords.
 
 Apps opened for other machines get their own profile folder on that machine, so a remote Chrome
 starts clean instead of opening the owner's signed-in browser. Closing the Xpra or Remote Desktop
-window, or pressing Ctrl+C where `dcn open` runs, closes the app.
+window, or pressing Ctrl+C where `swarm open` runs, closes the app.
 
 ## Networks
 
@@ -127,10 +190,10 @@ window, or pressing Ctrl+C where `dcn open` runs, closes the app.
   windows are relayed through it (slower than a direct link). Then, on your own computer:
 
   ```bash
-  DCN_SECRET=<the DCN_SECRET value from Render> dcn connect https://your-hub.onrender.com
+  DCN_SECRET=<the DCN_SECRET value from Render> swarm connect https://your-hub.onrender.com
   ```
 
-  This prints a join code and makes `dcn run`, `dcn dashboard` and `dcn invite` work from that
+  This prints a join code and makes `swarm run`, `swarm dashboard` and `swarm invite` work from that
   computer. Render's free plan forgets jobs when it restarts; machines rejoin by themselves.
 
 Ports on a self-hosted hub: TCP 7340 (hub), UDP 7339 (announcements), TCP 7342 on machines that
@@ -140,8 +203,8 @@ host apps (direct app links). The dashboard is also on `http://127.0.0.1:7349` o
 
 - All traffic is encrypted. A self-hosted hub has its own certificate, and the join code carries
   its fingerprint, so machines refuse anything else.
-- Join codes expire (1 hour by default, `dcn invite --minutes N`). Each machine gets its own token,
-  and `dcn remove <machine>` shuts out a lost or stolen one for good.
+- Join codes expire (1 hour by default, `swarm invite --minutes N`). Each machine gets its own token,
+  and `swarm remove <machine>` shuts out a lost or stolen one for good.
 - On Linux each task runs under Landlock and a seccomp filter: it can read system folders and its
   tool's folder, write only its own folder, and cannot open network sockets (TCP or UDP) or talk
   to local services such as D-Bus, the systemd user manager or the desktop. Your home folder is
@@ -154,20 +217,19 @@ host apps (direct app links). The dashboard is also on `http://127.0.0.1:7349` o
   and a machine on battery takes no new tasks unless joined with `--battery`.
 - A task that dies with its machine is given to another one. A machine that returns results the
   others disagree with on `--verify` jobs gets strikes and, after two, no more work.
-- Remote apps run as the user who runs dcn on that machine. Use `--no-apps` on machines that
+- Remote apps run as the user who runs SWARM AI on that machine. Use `--no-apps` on machines that
   should only run jobs.
 
 ## Build from source
 
 ```bash
 go test ./...
-go build -o dcn ./cmd/dcn
-VERSION=0.2.0 packaging/build.sh            # .deb and Windows setup into dist/ (needs dpkg-deb, makensis)
-VERSION=0.2.0 packaging/macos/build-dmg.sh  # the macOS .dmg, on a Mac
+go build -o swarm ./cmd/dcn
+VERSION=0.3.0 packaging/build.sh   # every installer into dist/ (needs dpkg-deb, makensis, xorriso)
 ```
 
 Pushing a tag `v*` to GitHub builds and publishes the packages (`.github/workflows/release.yml`).
 
 The design notes in [docs/](docs/) were written before the build; where they differ, this README
-and the code are right. dcn grows out of
+and the code are right. SWARM AI grows out of
 [ComputeLink](https://github.com/ananyaguin/Compute-Link), the browser version.

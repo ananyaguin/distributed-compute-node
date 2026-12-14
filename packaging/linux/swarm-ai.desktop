@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=dcn
+Name=SWARM AI
 Comment=Share this computer's CPU and GPU with your other computers
-Exec=dcn app
-Icon=dcn
+Exec=swarm app
+Icon=swarm-ai
 Terminal=false
 Categories=Utility;Network;
 StartupNotify=false

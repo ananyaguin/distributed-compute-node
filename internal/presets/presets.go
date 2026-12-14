@@ -25,7 +25,7 @@ func Apply(name string, o Options, sp *api.JobSpec) error {
 	switch name {
 	case "render":
 		if o.Input == "" {
-			return errors.New("render needs a .blend file: dcn render scene.blend --frames 1-250")
+			return errors.New("render needs a .blend file: swarm render scene.blend --frames 1-250")
 		}
 		tool = "blender"
 		sp.Argv = []string{"blender", "-b", "{dir}/" + o.Input, "-o", "{out}/frame_#####", "-F", "PNG", "-s", "{first}", "-e", "{last}", "-a"}
@@ -45,7 +45,7 @@ func Apply(name string, o Options, sp *api.JobSpec) error {
 		sp.Argv = append(sp.Argv, "{out}/{name}.mp4")
 	case "sweep":
 		if o.Input == "" {
-			return errors.New("sweep needs a script: dcn sweep train.py --values 0.1,0.01")
+			return errors.New("sweep needs a script: swarm sweep train.py --values 0.1,0.01")
 		}
 		tool = "python3"
 		sp.Argv = []string{"python3", "{dir}/" + o.Input, "{item}", "{out}"}

@@ -73,7 +73,7 @@ func run(name string, args ...string) error {
 	return nil
 }
 
-// Install makes `dcn <args>` start at login now and from now on.
+// Install makes `swarm <args>` start at login now and from now on.
 func Install(args []string) (string, error) {
 	exe, err := os.Executable()
 	if err != nil {
@@ -143,20 +143,20 @@ func Remove() error {
 func desktopEntry(exe string) string {
 	return fmt.Sprintf(`[Desktop Entry]
 Type=Application
-Name=dcn
+Name=SWARM AI
 Comment=Share this computer's CPU and GPU with your other computers
 Exec=%s app --background
-Icon=dcn
+Icon=swarm-ai
 Terminal=false
 X-GNOME-Autostart-enabled=true
 `, strconv.Quote(exe))
 }
 
 func runKeyArgs(exe string) []string {
-	return []string{"add", `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, "/v", "dcn", "/t", "REG_SZ", "/d", `"` + exe + `" app --background`, "/f"}
+	return []string{"add", `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, "/v", "SWARM AI", "/t", "REG_SZ", "/d", `"` + exe + `" app --background`, "/f"}
 }
 
-// Autostart makes the dcn app (this executable) start in the background at every login. It takes
+// Autostart makes the swarm app (this executable) start in the background at every login. It takes
 // effect at the next login: the app calling it is already running.
 func Autostart() error {
 	exe, err := os.Executable()
@@ -169,13 +169,13 @@ func Autostart() error {
 	home, _ := os.UserHomeDir()
 	switch runtime.GOOS {
 	case "linux":
-		p := filepath.Join(home, ".config", "autostart", "dcn.desktop")
+		p := filepath.Join(home, ".config", "autostart", "swarm-ai.desktop")
 		os.MkdirAll(filepath.Dir(p), 0o755)
 		return os.WriteFile(p, []byte(desktopEntry(exe)), 0o644)
 	case "darwin":
-		p := filepath.Join(home, "Library", "LaunchAgents", "net.dcn.app.plist")
+		p := filepath.Join(home, "Library", "LaunchAgents", "net.swarm-ai.app.plist")
 		os.MkdirAll(filepath.Dir(p), 0o755)
-		return os.WriteFile(p, []byte(launchAgent("net.dcn.app", exe, []string{"app", "--background"}, filepath.Join(home, "Library", "Logs", "dcn.log"), false)), 0o644)
+		return os.WriteFile(p, []byte(launchAgent("net.swarm-ai.app", exe, []string{"app", "--background"}, filepath.Join(home, "Library", "Logs", "dcn.log"), false)), 0o644)
 	case "windows":
 		return run("reg", runKeyArgs(exe)...)
 	}

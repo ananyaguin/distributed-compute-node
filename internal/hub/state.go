@@ -78,6 +78,7 @@ type Node struct {
 	Strikes     int          `json:"strikes,omitempty"`
 	Quarantined bool         `json:"quarantined,omitempty"`
 	Done        int          `json:"done,omitempty"`
+	Speed       float64      `json:"speed,omitempty"`
 }
 
 type State struct {
@@ -430,6 +431,9 @@ func (s *State) pick(n *Node, freeCPU, freeGPU, freeMem int, now time.Time) (*Ta
 	}
 	sort.SliceStable(cs, func(a, b int) bool { return cs[a].running < cs[b].running })
 	for _, c := range cs {
+		if s.leaveTail(n, c.j, now) {
+			continue
+		}
 		for _, t := range c.j.Tasks {
 			if t.State != "queued" || copiedBy(t, n.ID) {
 				continue
@@ -441,6 +445,41 @@ func (s *State) pick(n *Node, freeCPU, freeGPU, freeMem int, now time.Time) (*Ta
 		}
 	}
 	return nil, nil
+}
+
+// leaveTail says whether a slow machine should leave a job's last tasks to faster ones: it learned
+// to run at under half the speed of the fastest machine that fits the job, and the machines at
+// least that fast have free room for every task still queued. Taking them would only make the
+// job end later, waiting on the slow machine.
+func (s *State) leaveTail(n *Node, j *Job, now time.Time) bool {
+	if n.Speed <= 0 {
+		return false
+	}
+	var fastest float64
+	for _, m := range s.nodes {
+		if s.online(m, now) && fits(m.Info, j.Spec.Needs) {
+			fastest = max(fastest, m.Speed)
+		}
+	}
+	if n.Speed >= fastest/2 {
+		return false
+	}
+	queued := 0
+	for _, t := range j.Tasks {
+		if t.State == "queued" {
+			queued++
+		}
+	}
+	room := 0
+	for id, m := range s.nodes {
+		if id == n.ID || !s.online(m, now) || !fits(m.Info, j.Spec.Needs) || (m.Speed > 0 && m.Speed < fastest/2) {
+			continue
+		}
+		free := Slots(m.Info)
+		s.eachLeased(id, func(_ *Task, lj *Job) { free -= cpusOf(lj.Spec.Needs) })
+		room += max(0, free) / cpusOf(j.Spec.Needs)
+	}
+	return queued <= room
 }
 
 // someoneElse says whether another online machine could take the task without having failed it
@@ -491,9 +530,11 @@ func (s *State) Report(id string, r api.Result, now time.Time) string {
 			t.State, t.Result = "failed", &r
 		}
 	case !j.Spec.Verify:
+		learn(n, j, r.ElapsedMs)
 		n.Done++
 		t.State, t.Result, t.DoneBy = "done", &r, id
 	default:
+		learn(n, j, r.ElapsedMs)
 		n.Done++
 		t.Copies = append(t.Copies, Copy{Node: id, Key: outputsKey(r.Outputs), Result: r})
 		s.settle(t, now)
@@ -595,9 +636,19 @@ func (s *State) view(j *Job, withTasks bool) api.JobView {
 	v := api.JobView{ID: j.ID, Name: j.Spec.Name, Preset: j.Spec.Preset, Status: j.Status, By: j.By, Created: j.Created, Ended: j.Ended,
 		Total: len(j.Tasks), Counts: map[string]int{}, Spec: j.Spec}
 	v.Spec.Items = nil
+	end := time.Now()
+	if j.Ended != nil {
+		end = *j.Ended
+	}
+	v.WallMs = end.Sub(j.Created).Milliseconds()
+	finished := 0
 	for _, t := range j.Tasks {
 		st := viewState(t)
 		v.Counts[st]++
+		if st == "done" && t.Result != nil {
+			v.CPUMs += t.Result.ElapsedMs
+			finished++
+		}
 		if withTasks {
 			tv := api.TaskView{ID: t.ID, Index: t.Index, Item: t.Item, State: st, Attempt: t.Attempt, Result: t.Result, Copies: len(t.Copies)}
 			for _, tr := range t.Tries {
@@ -612,7 +663,30 @@ func (s *State) view(j *Job, withTasks bool) api.JobView {
 			v.Tasks = append(v.Tasks, tv)
 		}
 	}
+	if left := v.Total - v.Counts["done"] - v.Counts["failed"] - v.Counts["canceled"]; finished > 0 && left > 0 && j.Ended == nil {
+		v.EtaSec = int(int64(left)*(v.CPUMs/int64(finished))/int64(max(1, v.Counts["running"]))/1000) + 1
+	}
 	return v
+}
+
+// learn updates a machine's speed: how much faster than the job's average its task ran, smoothed
+// over its tasks (exponential moving average, newest weighs 0.3).
+func learn(n *Node, j *Job, ms int64) {
+	var sum, cnt int64
+	for _, t := range j.Tasks {
+		if t.State == "done" && t.Result != nil && t.Result.ElapsedMs > 0 {
+			sum, cnt = sum+t.Result.ElapsedMs, cnt+1
+		}
+	}
+	if cnt == 0 || ms <= 0 {
+		return
+	}
+	r := float64(sum) / float64(cnt) / float64(ms)
+	if n.Speed == 0 {
+		n.Speed = r
+	} else {
+		n.Speed = 0.7*n.Speed + 0.3*r
+	}
 }
 
 func (s *State) nameOf(id string) string {
@@ -642,7 +716,7 @@ func (s *State) Jobs() []api.JobView {
 func (s *State) Nodes(now time.Time) []api.NodeView {
 	out := []api.NodeView{}
 	for _, n := range s.nodes {
-		v := api.NodeView{ID: n.ID, Info: n.Info, Done: n.Done, Strikes: n.Strikes, LastSeen: n.LastSeen}
+		v := api.NodeView{ID: n.ID, Info: n.Info, Done: n.Done, Strikes: n.Strikes, LastSeen: n.LastSeen, Speed: n.Speed}
 		switch {
 		case n.Quarantined:
 			v.State = "quarantined"

@@ -124,7 +124,7 @@ func (s *Server) Run(ctx context.Context) {
 		if s.dirty && time.Since(lastSave) > 2*time.Second {
 			// ponytail: whole-state JSON snapshot; move to an append-only journal if jobs reach 100k tasks
 			if err := s.save(); err != nil {
-				fmt.Fprintln(os.Stderr, "dcn hub: saving state:", err)
+				fmt.Fprintln(os.Stderr, "swarm hub: saving state:", err)
 			}
 			lastSave = time.Now()
 		}

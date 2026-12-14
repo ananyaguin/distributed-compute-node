@@ -26,7 +26,7 @@ func cmdOpen(args []string) error {
 	}
 	fs.Parse(args)
 	if fs.NArg() != 1 {
-		return errors.New("usage: dcn open <app> [--on machine]   (see dcn apps)")
+		return errors.New("usage: swarm open <app> [--on machine]   (see swarm apps)")
 	}
 	c, err := hubClient()
 	if err != nil {
@@ -84,7 +84,7 @@ func cmdOpen(args []string) error {
 			go func() {
 				remote, err := dial()
 				if err != nil {
-					fmt.Fprintln(os.Stderr, "dcn:", err)
+					fmt.Fprintln(os.Stderr, "swarm:", err)
 					local.Close()
 					return
 				}
@@ -130,7 +130,7 @@ func cmdOpen(args []string) error {
 
 func cmdClose(args []string) error {
 	if len(args) != 1 {
-		return errors.New("usage: dcn close <session>")
+		return errors.New("usage: swarm close <session>")
 	}
 	c, err := hubClient()
 	if err != nil {
@@ -173,7 +173,7 @@ func cmdApps() error {
 		fmt.Println("\nno machine offers apps yet: on Linux install Xpra; on Windows Pro turn on Remote Desktop; on a Mac turn on Screen Sharing")
 		return nil
 	}
-	fmt.Printf("\nopen one with: dcn open %s\n", names[0])
+	fmt.Printf("\nopen one with: swarm open %s\n", names[0])
 	return nil
 }
 

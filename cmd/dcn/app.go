@@ -38,11 +38,12 @@ func envOr(k, v string) string {
 	return v
 }
 
-// desktop is the dcn app: it runs this machine's part of a group (the hub and a worker, or just a
+// desktop is the swarm app: it runs this machine's part of a group (the hub and a worker, or just a
 // worker) and serves its window, a page on appAddr, to this machine's browser.
 type desktop struct {
 	ctx     context.Context
 	hubAddr string
+	quit    context.CancelFunc // set by cmdApp: ends the app
 
 	mu       sync.Mutex
 	role     string // "", "hub" or "node"
@@ -160,7 +161,7 @@ func (d *desktop) join(code string) error {
 			d.release()
 		}
 	}()
-	j, err := auth.DecodeJoin(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(code), "dcn join ")))
+	j, err := auth.DecodeJoin(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(code), "swarm join ")))
 	if err != nil {
 		return errors.New("that is not a join code: copy the whole code that starts with dcn1:")
 	}
@@ -290,6 +291,12 @@ func (d *desktop) handler(hosts []string) http.Handler {
 		}
 		reply(w, err)
 	})
+	mux.HandleFunc("POST /local/quit", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, nil)
+		if d.quit != nil {
+			go d.quit()
+		}
+	})
 	mux.HandleFunc("POST /local/leave", func(w http.ResponseWriter, r *http.Request) { d.leave(); reply(w, nil) })
 	mux.Handle("GET /this", web.App())
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -367,6 +374,7 @@ func cmdApp(args []string) error {
 	ctx, stop := signalContext()
 	defer stop()
 	d := newDesktop(ctx)
+	d.quit = stop
 	out := []io.Writer{d}
 	if f, err := os.OpenFile(filepath.Join(home(), "dcn.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
 		defer f.Close()

@@ -3,75 +3,139 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>dcn cluster</title>
+<title>SWARM AI</title>
+<link rel="icon" href="/icon.png">
 <style>
-  :root { --bg: #f6f7f9; --card: #fff; --ink: #1d2330; --muted: #677086; --line: #e3e6ec; --accent: #2f6fde; --ok: #1f8a4c; --warn: #b7791f; --bad: #c0392b; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #14171c; --card: #1c2027; --ink: #e8ebf0; --muted: #9aa3b5; --line: #2c323c; --accent: #6b9cff; --ok: #4cc27f; --warn: #e0a84a; --bad: #ef6b5b; } }
+  :root { --bg: #f3f1ec; --card: #faf9f6; --ink: #16161a; --muted: #7a776f; --line: #dcd8cf; --accent: #ff4f1a; --ok: #2f7d4f; --warn: #b7791f; --bad: #c0392b; --soft: #ebe8e0; }
+  [data-theme="dark"] { --bg: #0d0d0f; --card: #141417; --ink: #ecebe7; --muted: #8a8880; --line: #26262b; --accent: #ff6a3d; --ok: #5fbf86; --warn: #e0a84a; --bad: #ef6b5b; --soft: #1c1c20; }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
-  header { display: flex; align-items: center; gap: 16px; padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--card); }
-  header h1 { font-size: 17px; margin: 0; }
-  header .sum { color: var(--muted); }
-  header .grow { flex: 1; }
-  main { max-width: 1180px; margin: 0 auto; padding: 20px 24px 60px; display: grid; gap: 20px; }
-  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
-  h2 { font-size: 15px; margin: 0 0 12px; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); transition: background .3s, color .3s; }
+  .num, code, pre, .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+  header { display: flex; align-items: center; gap: 18px; padding: 16px 28px; border-bottom: 1px solid var(--line); }
+  .mark { font: 700 15px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .32em; }
+  .mark i { font-style: normal; color: var(--accent); }
+  .grow { flex: 1; }
+  main { max-width: 1240px; margin: 0 auto; padding: 22px 28px 70px; display: grid; gap: 22px; }
+  .strip { display: grid; grid-template-columns: repeat(5, 1fr); border: 1px solid var(--line); border-radius: 4px; }
+  .stat { padding: 14px 18px; border-right: 1px solid var(--line); }
+  .stat:last-child { border-right: none; }
+  .stat b { display: block; font: 600 26px/1.1 ui-monospace, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
+  .stat.hot b { color: var(--accent); }
+  .hero { display: grid; grid-template-columns: 1.7fr 1fr; gap: 22px; }
+  .panel { border: 1px solid var(--line); border-radius: 4px; background: var(--card); padding: 16px 18px; }
+  h2 { font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; display: flex; gap: 8px; align-items: center; }
+  h2 .live { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 1.6s infinite; }
+  @keyframes pulse { 50% { opacity: .25; } }
+  #map { width: 100%; height: 380px; display: block; }
+  #chart { width: 100%; height: 120px; display: block; }
+  .side { display: grid; gap: 22px; align-content: start; }
+  .load { display: grid; gap: 8px; }
+  .load div { display: grid; grid-template-columns: 90px 1fr 46px; gap: 10px; align-items: center; font-size: 12px; }
+  .meter { height: 4px; background: var(--soft); border-radius: 2px; overflow: hidden; }
+  .meter i { display: block; height: 100%; background: var(--accent); transition: width .6s; }
+  .insights { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
+  .insights li { padding-left: 14px; position: relative; }
+  .insights li::before { content: ""; position: absolute; left: 0; top: 8px; width: 5px; height: 5px; background: var(--accent); }
   table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
   tr:last-child td { border-bottom: none; }
-  .tag { display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 12px; background: var(--line); margin: 0 4px 3px 0; }
+  .tag { display: inline-block; padding: 0 6px; border: 1px solid var(--line); border-radius: 3px; font-size: 11px; margin: 0 4px 3px 0; }
   .online, .done, .running { color: var(--ok); } .offline, .canceled, .ended { color: var(--muted); } .paused, .starting, .verifying { color: var(--warn); } .failed, .quarantined { color: var(--bad); }
-  .bar { height: 7px; background: var(--line); border-radius: 4px; overflow: hidden; min-width: 120px; }
-  .bar span { display: block; height: 100%; background: var(--accent); }
-  .bar span.f { background: var(--bad); }
-  button { font: inherit; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
-  button:hover { border-color: var(--accent); }
-  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-  code, pre { font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; }
-  pre { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px; white-space: pre-wrap; word-break: break-all; margin: 8px 0 0; }
+  .bar { height: 4px; background: var(--soft); border-radius: 2px; overflow: hidden; min-width: 140px; margin-top: 6px; }
+  .bar span { display: block; height: 100%; background: var(--ink); transition: width .6s; }
+  button { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 3px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+  button:hover { border-color: var(--ink); }
+  button.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .icon { width: 34px; padding: 6px 0; }
+  pre { background: var(--soft); border-radius: 3px; padding: 10px; white-space: pre-wrap; word-break: break-all; margin: 8px 0 0; font-size: 12px; }
   .muted { color: var(--muted); }
-  .empty { color: var(--muted); padding: 6px 0; }
-  #login { max-width: 520px; margin: 80px auto; }
-  input { font: inherit; width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+  .empty { color: var(--muted); padding: 4px 0; }
+  .demos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .demo { border: 1px solid var(--line); border-radius: 4px; padding: 14px; display: grid; gap: 8px; align-content: start; }
+  .demo b { font-size: 14px; }
+  .demo p { margin: 0; color: var(--muted); font-size: 13px; }
+  #login { max-width: 460px; margin: 90px auto; }
+  input { font: inherit; width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 3px; background: var(--card); color: var(--ink); }
   .err { color: var(--bad); }
-  a { color: var(--accent); }
+  a { color: var(--ink); text-underline-offset: 3px; }
+  @media (max-width: 900px) { .hero, .demos { grid-template-columns: 1fr; } .strip { grid-template-columns: repeat(2, 1fr); } }
 </style>
 </head>
 <body>
+<header>
+  <span class="mark">SWARM<i>.</i>AI</span>
+  <span class="muted" id="sum"></span>
+  <span class="grow"></span>
+  <button id="demoBtn">Demo</button>
+  <button id="invite">Add a machine</button>
+  <a id="thisPC" href="/this" hidden>This computer</a>
+  <button id="out">Sign out</button>
+  <button id="theme" title="Switch light or dark"></button>
+</header>
+
 <div id="login" hidden>
-  <section>
-    <h2>Sign in to this cluster</h2>
-    <p class="muted">Run <code>dcn dashboard</code> on the hub machine to open this page signed in, or paste a token from that command.</p>
+  <div class="panel">
+    <h2>Sign in</h2>
+    <p class="muted">Open SWARM AI on the computer that runs the group, or paste a token from <code>swarm dashboard</code>.</p>
     <input id="tok" placeholder="token" autocomplete="off">
     <p><button class="primary" id="go">Open</button> <span id="loginErr" class="err"></span></p>
+  </div>
+</div>
+
+<main id="app" hidden>
+  <div class="strip">
+    <div class="stat"><b class="num" id="sMachines">0</b><span>machines online</span></div>
+    <div class="stat"><b class="num" id="sCores">0</b><span>cores in the swarm</span></div>
+    <div class="stat"><b class="num" id="sGpus">0</b><span>GPUs</span></div>
+    <div class="stat hot"><b class="num" id="sRate">0</b><span>tasks per minute</span></div>
+    <div class="stat hot"><b class="num" id="sSpeed">-</b><span>parallel speedup</span></div>
+  </div>
+
+  <section class="panel" id="inviteBox" hidden>
+    <h2>Add a machine</h2>
+    <p class="muted">Install SWARM AI on the other computer, open it, choose <b>Join a group</b> and paste this code. It works for one hour, for any number of computers.</p>
+    <pre id="inviteCode" class="mono"></pre>
+    <p><button id="copy">Copy code</button></p>
   </section>
-</div>
-<div id="app" hidden>
-  <header>
-    <h1>dcn cluster</h1>
-    <span class="sum" id="sum"></span>
-    <span class="grow"></span>
-    <button id="invite">Add a machine</button>
-    <a id="thisPC" href="/this" hidden>This computer</a>
-    <button id="out">Sign out</button>
-  </header>
-  <main>
-    <section id="inviteBox" hidden>
-      <h2>Add a machine</h2>
-      <p class="muted">Install dcn on the other computer, open it, choose <b>Join a group</b> and paste this code. It works for one hour and for any number of computers. (From a terminal: <code>dcn join &lt;code&gt;</code>.)</p>
-      <pre id="inviteCode"></pre>
-      <p><button id="copy">Copy</button></p>
-    </section>
-    <section><h2>Machines</h2><div id="machines"></div></section>
-    <section><h2>Apps open on other machines</h2><div id="sessions"></div></section>
-    <section><h2>Jobs</h2><div id="jobs"></div></section>
-    <section id="detail" hidden><h2 id="detailTitle"></h2><div id="detailBody"></div></section>
-  </main>
-</div>
+
+  <section class="panel" id="demoBox" hidden>
+    <h2>Demo scenarios</h2>
+    <div class="demos">
+      <div class="demo"><b>Burst</b><p>200 short tasks land at once. Watch them fan out to every free core and come back.</p><button data-demo="burst">Run burst</button></div>
+      <div class="demo"><b>Heavy compute</b><p>48 prime-counting tasks. The swarm learns which machine is fastest and predicts the finish.</p><button data-demo="heavy">Run heavy compute</button></div>
+      <div class="demo"><b>Failover drill</b><p>Takes the busiest machine out for 15 seconds: it finishes what it holds, gets nothing new, and the queue flows to the others.</p><button data-demo="failover">Run drill</button></div>
+    </div>
+    <p class="muted" id="demoMsg"></p>
+  </section>
+
+  <div class="hero">
+    <section class="panel"><h2><span class="live"></span>Live swarm</h2><canvas id="map"></canvas></section>
+    <div class="side">
+      <section class="panel"><h2>Throughput, tasks per minute</h2><canvas id="chart"></canvas></section>
+      <section class="panel"><h2>Load by machine</h2><div class="load" id="load"></div></section>
+      <section class="panel"><h2>Swarm intelligence</h2><ul class="insights" id="insights"></ul></section>
+    </div>
+  </div>
+
+  <section class="panel"><h2>Jobs</h2><div id="jobs"></div></section>
+  <section class="panel" id="detail" hidden><h2 id="detailTitle"></h2><div id="detailBody"></div></section>
+  <section class="panel"><h2>Machines</h2><div id="machines"></div></section>
+  <section class="panel"><h2>Apps open on other machines</h2><div id="sessions"></div></section>
+</main>
+
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
+const root = document.documentElement;
+root.dataset.theme = localStorage.getItem("swarmTheme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+const themeLabel = () => { $("theme").textContent = root.dataset.theme === "dark" ? "Light" : "Dark"; };
+themeLabel();
+$("theme").onclick = () => { root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark"; localStorage.setItem("swarmTheme", root.dataset.theme); themeLabel(); drawChart(); };
+const css = (v) => getComputedStyle(root).getPropertyValue(v).trim();
+
 let token = "";
 const m = location.hash.match(/token=([^&]+)/);
 if (m) { sessionStorage.setItem("dcnToken", decodeURIComponent(m[1])); history.replaceState(null, "", location.pathname); }
@@ -80,7 +144,7 @@ const isAdmin = () => token.startsWith("a.");
 
 async function api(method, path, body) {
   const r = await fetch(path, { method, headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
-  if (r.status === 401) { showLogin("That token is not valid for this cluster."); throw new Error("unauthorized"); }
+  if (r.status === 401) { showLogin("That token is not valid for this group."); throw new Error("unauthorized"); }
   if (!r.ok) { let e = r.statusText; try { e = (await r.json()).error || e; } catch (_) {} throw new Error(e); }
   return r;
 }
@@ -88,6 +152,8 @@ const getJSON = async (p) => (await api("GET", p)).json();
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const gb = (mb) => (mb / 1024).toFixed(1) + " GB";
 const ago = (t) => { const s = Math.round((Date.now() - new Date(t)) / 1000); return s < 60 ? s + "s ago" : s < 3600 ? Math.round(s / 60) + " min ago" : Math.round(s / 3600) + " h ago"; };
+const dur = (s) => s < 60 ? s + " s" : s < 3600 ? Math.round(s / 60) + " min" : (s / 3600).toFixed(1) + " h";
+const slots = (n) => Math.max(1, Math.floor(n.info.cores * (n.info.cpuShare || 100) / 100));
 
 function showLogin(err) { $("app").hidden = true; $("login").hidden = false; $("loginErr").textContent = err || ""; }
 $("go").onclick = () => { token = $("tok").value.trim(); sessionStorage.setItem("dcnToken", token); start(); };
@@ -97,60 +163,176 @@ $("invite").onclick = async () => {
   catch (e) { alert(e.message); }
 };
 $("copy").onclick = () => navigator.clipboard.writeText($("inviteCode").textContent);
+$("demoBtn").onclick = () => { $("demoBox").hidden = !$("demoBox").hidden; };
 
-function machines(nodes) {
-  if (!nodes.length) return '<p class="empty">No machines yet. Use "Add a machine".</p>';
-  nodes.sort((a, b) => a.info.name.localeCompare(b.info.name));
-  let h = "<table><tr><th>Machine</th><th>State</th><th>System</th><th>CPU</th><th>Free memory</th><th>GPU</th><th>Tools and apps</th><th>Tasks</th><th></th></tr>";
+// ---------- live swarm map: the hub in the middle, machines around it, tasks flying between ----------
+const map = $("map"), mctx = map.getContext("2d");
+let nodes = [], particles = [], prev = {}, pos = {}, notes = [];
+function layout() {
+  const w = map.clientWidth, h = map.clientHeight, r = Math.min(w, h) * 0.37;
+  const ring = nodes.filter((n) => n.id !== "local");
+  pos = { hub: { x: w / 2, y: h / 2 }, local: { x: w / 2, y: h / 2 } };
+  ring.forEach((n, i) => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / Math.max(1, ring.length); pos[n.id] = { x: w / 2 + r * Math.cos(a), y: h / 2 + r * Math.sin(a) }; });
+}
+function spawn(id, count, back) {
+  if (id === "local") return;
+  for (let i = 0; i < Math.min(count, 40); i++) particles.push({ id, back, t: -i * 0.06 - Math.random() * 0.3, v: 0.012 + Math.random() * 0.01, j: (Math.random() - 0.5) * 30 });
+}
+function draw(now) {
+  const dpr = devicePixelRatio || 1, w = map.clientWidth, h = map.clientHeight;
+  if (map.width !== w * dpr || map.height !== h * dpr) { map.width = w * dpr; map.height = h * dpr; layout(); }
+  mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  mctx.clearRect(0, 0, w, h);
+  const ink = css("--ink"), muted = css("--muted"), line = css("--line"), acc = css("--accent"), card = css("--card");
+  const hub = pos.hub || { x: w / 2, y: h / 2 };
   for (const n of nodes) {
+    const p = pos[n.id]; if (!p || n.id === "local") continue;
+    mctx.strokeStyle = line; mctx.lineWidth = 1; mctx.setLineDash(n.state === "online" ? [] : [3, 4]);
+    mctx.beginPath(); mctx.moveTo(hub.x, hub.y); mctx.lineTo(p.x, p.y); mctx.stroke();
+  }
+  mctx.setLineDash([]);
+  particles = particles.filter((q) => q.t < 1);
+  for (const q of particles) {
+    q.t += q.v;
+    if (q.t < 0) continue;
+    const p = pos[q.id]; if (!p) continue;
+    const a = q.back ? p : hub, b = q.back ? hub : p, t = q.t, nx = -(b.y - a.y), ny = b.x - a.x, l = Math.hypot(nx, ny) || 1, bend = (Math.sin(t * Math.PI) * q.j) / l;
+    mctx.fillStyle = q.back ? acc : ink; mctx.globalAlpha = q.back ? 0.95 : 0.5;
+    mctx.beginPath(); mctx.arc(a.x + (b.x - a.x) * t + nx * bend, a.y + (b.y - a.y) * t + ny * bend, q.back ? 2.6 : 2, 0, 7); mctx.fill();
+  }
+  const beat = (Math.sin(now / 500) + 1) / 2;
+  mctx.strokeStyle = acc; mctx.lineWidth = 1; mctx.globalAlpha = 0.12 + beat * 0.2;
+  mctx.beginPath(); mctx.arc(hub.x, hub.y, 34 + beat * 6, 0, 7); mctx.stroke(); mctx.globalAlpha = 1;
+  for (const n of nodes) {
+    const p = pos[n.id]; if (!p) continue;
+    const isHub = n.id === "local", r = isHub ? 22 : 12 + Math.min(14, n.info.cores * 0.6), u = Math.min(1, n.running / slots(n)), on = n.state === "online";
+    mctx.fillStyle = card; mctx.strokeStyle = on ? ink : muted; mctx.lineWidth = 1.2; mctx.setLineDash(on ? [] : [3, 3]);
+    mctx.beginPath(); if (isHub) mctx.rect(p.x - r, p.y - r, 2 * r, 2 * r); else mctx.arc(p.x, p.y, r, 0, 7); mctx.fill(); mctx.stroke(); mctx.setLineDash([]);
+    if (u > 0) { mctx.strokeStyle = acc; mctx.lineWidth = 3; mctx.beginPath(); mctx.arc(p.x, p.y, r + (isHub ? 9 : 5), -Math.PI / 2, -Math.PI / 2 + u * 2 * Math.PI); mctx.stroke(); }
+    mctx.fillStyle = on ? ink : muted; mctx.font = "600 12px system-ui, sans-serif"; mctx.textAlign = "center";
+    mctx.fillText(n.info.name + (isHub ? " (hub)" : ""), p.x, p.y + r + (isHub ? 26 : 20));
+    mctx.fillStyle = muted; mctx.font = "11px ui-monospace, Menlo, monospace";
+    mctx.fillText(`${n.running}/${slots(n)} busy${n.speed ? "  " + n.speed.toFixed(1) + "x" : ""}${(n.info.gpus || []).length ? "  GPU" : ""}`, p.x, p.y + r + (isHub ? 40 : 34));
+    if (!on) mctx.fillText(n.state, p.x, p.y + 4);
+  }
+  if (!nodes.length) { mctx.fillStyle = muted; mctx.textAlign = "center"; mctx.font = "13px system-ui"; mctx.fillText("No machines yet. Click Add a machine.", w / 2, h / 2); }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+addEventListener("resize", () => { layout(); drawChart(); });
+
+// ---------- throughput chart ----------
+const chart = $("chart"), cctx = chart.getContext("2d");
+let samples = [];
+function drawChart() {
+  const dpr = devicePixelRatio || 1, w = chart.clientWidth, h = chart.clientHeight;
+  chart.width = w * dpr; chart.height = h * dpr; cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const pts = samples.slice(-80), max = Math.max(10, ...pts.map((s) => s.rate));
+  cctx.strokeStyle = css("--line"); cctx.beginPath(); cctx.moveTo(0, h - 0.5); cctx.lineTo(w, h - 0.5); cctx.stroke();
+  if (pts.length < 2) return;
+  const X = (i) => (i / (pts.length - 1)) * w, Y = (v) => h - 4 - (v / max) * (h - 18);
+  cctx.beginPath(); pts.forEach((s, i) => (i ? cctx.lineTo(X(i), Y(s.rate)) : cctx.moveTo(X(i), Y(s.rate))));
+  cctx.strokeStyle = css("--accent"); cctx.lineWidth = 1.6; cctx.stroke();
+  cctx.lineTo(w, h); cctx.lineTo(0, h); cctx.closePath(); cctx.fillStyle = css("--accent"); cctx.globalAlpha = 0.08; cctx.fill(); cctx.globalAlpha = 1;
+  cctx.fillStyle = css("--muted"); cctx.font = "11px ui-monospace, Menlo, monospace"; cctx.fillText("peak " + Math.round(max), 4, 11);
+}
+
+// ---------- swarm intelligence: what the hub has learned, in words ----------
+function insights(ns, js) {
+  const out = [], on = ns.filter((n) => n.state === "online"), learned = on.filter((n) => n.speed);
+  if (learned.length > 1) {
+    const f = learned.reduce((a, b) => (b.speed > a.speed ? b : a)), s = learned.reduce((a, b) => (b.speed < a.speed ? b : a));
+    if (f !== s) out.push(`<b>${esc(f.info.name)}</b> runs tasks ${(f.speed / s.speed).toFixed(1)}x faster than <b>${esc(s.info.name)}</b>, learned from ${f.done + s.done} finished tasks.` + (f.speed >= 2 * s.speed ? ` So ${esc(s.info.name)} leaves the last tasks of each job to faster machines, and jobs end sooner.` : ""));
+  }
+  for (const j of js.filter((j) => j.status === "running").slice(0, 2))
+    out.push(j.etaSec ? `Job <b>${esc(j.name)}</b> should finish in about <b>${dur(j.etaSec)}</b> at its current pace.` : `Job <b>${esc(j.name)}</b> is starting: its finish is predicted once the first tasks return.`);
+  const last = js.find((j) => j.status === "done" && j.cpuMs > 0);
+  if (last && last.wallMs > 0) out.push(`Job <b>${esc(last.name)}</b> did ${dur(Math.round(last.cpuMs / 1000))} of work in ${dur(Math.max(1, Math.round(last.wallMs / 1000)))}: <b>${(last.cpuMs / last.wallMs).toFixed(1)}x</b> faster than one core.`);
+  const idle = on.reduce((a, n) => a + Math.max(0, slots(n) - n.running), 0);
+  if (on.length) out.push(idle ? `${idle} cores are free right now: the swarm can take more work.` : `Every offered core is busy: new tasks wait for the next free one.`);
+  for (const n of ns) {
+    if (n.state === "paused") out.push(`<b>${esc(n.info.name)}</b> is paused: its work goes to the others.`);
+    else if (n.state === "offline") out.push(`<b>${esc(n.info.name)}</b> is offline. Its unfinished tasks go to other machines.`);
+    else if (n.info.onBattery) out.push(`<b>${esc(n.info.name)}</b> is on battery and takes new work only if allowed.`);
+    if (n.strikes) out.push(`<b>${esc(n.info.name)}</b> returned results the others disagreed with (${n.strikes} strikes).`);
+  }
+  for (const j of js.filter((j) => (j.counts || {}).failed).slice(0, 2)) out.push(`Job <b>${esc(j.name)}</b> has ${j.counts.failed} failed tasks: open it to read their logs.`);
+  return [...notes, ...out].slice(0, 7).map((s) => `<li>${s}</li>`).join("") || "<li>Run a job to see what the swarm learns.</li>";
+}
+
+// ---------- tables ----------
+function machines(list) {
+  let h = "<table><tr><th>Machine</th><th>State</th><th>System</th><th>CPU</th><th>Memory free</th><th>GPU</th><th>Tools</th><th>Tasks</th><th>Speed</th><th></th></tr>";
+  for (const n of list) {
     const i = n.info, tools = Object.keys(i.tools || {}).filter((t) => t !== "gpu" && t !== "nvidia-smi");
-    const act = isAdmin() ? (n.state === "paused" ? `<button data-node="${esc(n.id)}" data-act="resume">Resume</button>` : `<button data-node="${esc(n.id)}" data-act="pause">Pause</button>`) : "";
-    h += `<tr><td><b>${esc(i.name)}</b><div class="muted">seen ${ago(n.lastSeen)}</div></td><td class="${esc(n.state)}">${esc(n.state)}${n.strikes ? " (" + n.strikes + " strikes)" : ""}${i.onBattery ? '<div class="muted">on battery</div>' : ""}</td>
-      <td>${esc(i.os)}/${esc(i.arch)}</td><td>${i.cores} cores, ${i.cpuShare}% offered</td><td>${gb(i.freeMemMB)} of ${gb(i.memMB)}</td>
+    const act = isAdmin() ? `<button data-node="${esc(n.id)}" data-act="${n.state === "paused" ? "resume" : "pause"}">${n.state === "paused" ? "Resume" : "Pause"}</button>` : "";
+    h += `<tr><td><b>${esc(i.name)}</b><div class="muted">seen ${ago(n.lastSeen)}</div></td><td class="${esc(n.state)}">${esc(n.state)}${i.onBattery ? '<div class="muted">on battery</div>' : ""}</td>
+      <td>${esc(i.os)}/${esc(i.arch)}</td><td class="num">${i.cores} cores, ${i.cpuShare}%</td><td class="num">${gb(i.freeMemMB)} / ${gb(i.memMB)}</td>
       <td>${(i.gpus || []).map((g) => esc(g.name)).join("<br>") || '<span class="muted">none</span>'}</td>
-      <td>${tools.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}${(i.apps || []).length ? '<div class="muted">apps' + (i.display ? " via " + esc(i.display) : " (no display server)") + ": " + i.apps.map(esc).join(", ") + "</div>" : ""}</td>
-      <td>${n.running} running<div class="muted">${n.done} done</div></td><td>${act}</td></tr>`;
+      <td>${tools.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</td>
+      <td class="num">${n.running} running<div class="muted">${n.done} done</div></td><td class="num">${n.speed ? n.speed.toFixed(2) + "x" : '<span class="muted">learning</span>'}</td><td>${act}</td></tr>`;
   }
   return h + "</table>";
 }
-
 function sessions(list) {
   const open = list.filter((s) => s.state !== "ended");
-  if (!open.length) return '<p class="empty">None. Open one from any machine with <code>dcn open chrome</code> (or code, idea, firefox).</p>';
+  if (!open.length) return '<p class="empty">None. Open one from any machine with <code>swarm open chrome</code>.</p>';
   let h = "<table><tr><th>App</th><th>Runs on</th><th>Shown on</th><th>State</th><th>Opened</th><th></th></tr>";
   for (const s of open) h += `<tr><td><b>${esc(s.app)}</b></td><td>${esc(s.node)}</td><td>${esc(s.by || "hub")}</td><td class="${esc(s.state)}">${esc(s.state)}</td><td>${ago(s.created)}</td><td><button data-close="${esc(s.id)}">Close</button></td></tr>`;
   return h + "</table>";
 }
-
 function jobs(list) {
-  if (!list.length) return '<p class="empty">No jobs yet. Try <code>dcn ocr --files "scans/*.png"</code> or <code>dcn run --range 1-100 -- python3 work.py {item} {out}</code>.</p>';
-  let h = "<table><tr><th>Job</th><th>Status</th><th>Progress</th><th>By</th><th>Started</th><th></th></tr>";
-  for (const j of list) {
-    const c = j.counts || {}, done = c.done || 0, failed = c.failed || 0, t = j.total || 1;
+  if (!list.length) return '<p class="empty">No jobs yet. Open <b>Demo</b> above to run one.</p>';
+  let h = "<table><tr><th>Job</th><th>Status</th><th>Progress</th><th>Finish</th><th>Speedup</th><th>Started</th><th></th></tr>";
+  for (const j of list.slice(0, 12)) {
+    const c = j.counts || {}, done = c.done || 0, failed = c.failed || 0, t = j.total || 1, run = (c.running || 0) + (c.verifying || 0);
     const btn = j.status === "running" ? `<button data-cancel="${esc(j.id)}">Cancel</button>` : `<button data-zip="${esc(j.id)}">Download</button>`;
     h += `<tr><td><a href="#" data-job="${esc(j.id)}">${esc(j.id)}</a> <b>${esc(j.name)}</b></td><td class="${esc(j.status)}">${esc(j.status)}</td>
-      <td><div class="bar"><span style="width:${(100 * done) / t}%"></span></div><div class="muted">${done} of ${j.total} done${failed ? ", " + failed + " failed" : ""}${(c.running || 0) + (c.verifying || 0) ? ", " + ((c.running || 0) + (c.verifying || 0)) + " running" : ""}</div></td>
-      <td>${esc(j.by)}</td><td>${ago(j.created)}</td><td>${btn}</td></tr>`;
+      <td><span class="num">${done}/${j.total}</span>${failed ? ` <span class="failed">${failed} failed</span>` : ""}${run ? ` <span class="muted">${run} running</span>` : ""}<div class="bar"><span style="width:${(100 * done) / t}%"></span></div></td>
+      <td class="num">${j.status === "running" ? (j.etaSec ? "~" + dur(j.etaSec) : '<span class="muted">predicting</span>') : '<span class="muted">-</span>'}</td>
+      <td class="num">${j.cpuMs && j.wallMs ? (j.cpuMs / j.wallMs).toFixed(1) + "x" : "-"}</td><td>${ago(j.created)}</td><td>${btn}</td></tr>`;
   }
   return h + "</table>";
 }
-
 async function detail(id) {
   const j = await getJSON("/api/jobs/" + encodeURIComponent(id));
-  $("detailTitle").textContent = `${j.id} ${j.name}: ${j.spec.argv.join(" ")}`;
-  let h = "<table><tr><th>Item</th><th>State</th><th>Machine</th><th>Tries</th><th>Last message</th></tr>";
+  $("detailTitle").textContent = `${j.id} ${j.name}`;
+  let h = `<pre>${esc(j.spec.argv.join(" "))}</pre><table><tr><th>Item</th><th>State</th><th>Machine</th><th>Time</th><th>Tries</th><th>Last message</th></tr>`;
   for (const t of j.tasks) {
     const last = (t.tries || [])[t.tries ? t.tries.length - 1 : 0];
-    h += `<tr><td>${esc(t.item.id)}</td><td class="${esc(t.state)}">${esc(t.state)}</td><td>${esc(t.node)}</td><td>${(t.tries || []).length}</td><td>${last && t.state !== "done" ? "<pre>" + esc((last.error || "") + "\n" + (last.log || "").slice(-600)) + "</pre>" : ""}</td></tr>`;
+    h += `<tr><td>${esc(t.item.id)}</td><td class="${esc(t.state)}">${esc(t.state)}</td><td>${esc(t.node)}</td><td class="num">${t.result ? (t.result.elapsedMs / 1000).toFixed(1) + " s" : ""}</td><td>${(t.tries || []).length}</td><td>${last && t.state !== "done" ? "<pre>" + esc((last.error || "") + "\n" + (last.log || "").slice(-600)) + "</pre>" : ""}</td></tr>`;
   }
   $("detailBody").innerHTML = h + "</table>";
   $("detail").hidden = false;
   $("detail").scrollIntoView({ behavior: "smooth" });
 }
 
+// ---------- demo scenarios ----------
+const items = (n, f) => Array.from({ length: n }, (_, i) => ({ id: String(i + 1), value: String(f(i)) }));
+const demos = {
+  burst: { name: "burst", argv: ["python3", "-c", "import sys,time;time.sleep(0.8+int(sys.argv[1])%7*0.3)", "{item}"], needs: { tools: ["python3"] }, items: items(200, (i) => i) },
+  heavy: { name: "primes", argv: ["python3", "-c", "import sys;n=int(sys.argv[1]);print(sum(1 for k in range(2,n) if all(k%d for d in range(2,int(k**.5)+1))))", "{item}"], needs: { tools: ["python3"] }, items: items(48, (i) => 600000 + i * 15000) },
+};
+async function runDemo(kind) {
+  const msg = $("demoMsg");
+  if (kind === "failover") {
+    const busy = nodes.filter((n) => n.state === "online" && n.running > 0).sort((a, b) => b.running - a.running)[0];
+    if (!busy) { msg.textContent = "Start Burst or Heavy compute first, then run the drill while tasks are running."; return; }
+    await api("POST", `/api/nodes/${encodeURIComponent(busy.id)}/pause`);
+    notes = [`Drill: <b>${esc(busy.info.name)}</b> was taken out with ${busy.running} tasks running. It finishes those; every new task goes to the other machines.`];
+    msg.textContent = `${busy.info.name} is paused for 15 seconds.`;
+    setTimeout(async () => { await api("POST", `/api/nodes/${encodeURIComponent(busy.id)}/resume`).catch(() => {}); notes = [`Drill over: <b>${esc(busy.info.name)}</b> is back and takes work again.`]; msg.textContent = ""; refresh(); }, 15000);
+  } else {
+    const r = await (await api("POST", "/api/jobs", demos[kind])).json();
+    msg.textContent = `Started ${demos[kind].name} (${r.id || "job"}). Watch the live swarm.`;
+  }
+  refresh();
+}
+
 document.addEventListener("click", async (e) => {
   const d = e.target.dataset;
   try {
+    if (d.demo) await runDemo(d.demo);
     if (d.node) { await api("POST", `/api/nodes/${encodeURIComponent(d.node)}/${d.act}`); refresh(); }
     if (d.cancel && confirm("Stop job " + d.cancel + "?")) { await api("POST", `/api/jobs/${encodeURIComponent(d.cancel)}/cancel`); refresh(); }
     if (d.close) { await api("DELETE", "/api/sessions/" + encodeURIComponent(d.close)); refresh(); }
@@ -164,28 +346,51 @@ document.addEventListener("click", async (e) => {
 
 async function refresh() {
   try {
-    const [nodes, js, ss] = await Promise.all([getJSON("/api/nodes"), getJSON("/api/jobs"), getJSON("/api/sessions")]);
-    const on = nodes.filter((n) => n.state === "online");
-    const cores = on.reduce((a, n) => a + n.info.cores, 0), gpus = on.reduce((a, n) => a + (n.info.gpus || []).length, 0), mem = on.reduce((a, n) => a + n.info.freeMemMB, 0);
-    $("sum").textContent = `${on.length} of ${nodes.length} machines online, ${cores} cores, ${gpus} GPUs, ${gb(mem)} free memory`;
-    $("machines").innerHTML = machines(nodes);
+    const [ns, js, ss] = await Promise.all([getJSON("/api/nodes"), getJSON("/api/jobs"), getJSON("/api/sessions")]);
+    ns.sort((a, b) => (a.id === "local" ? -1 : b.id === "local" ? 1 : a.info.name.localeCompare(b.info.name)));
+    const seen = {};
+    for (const n of ns) { seen[n.info.name] = (seen[n.info.name] || 0) + 1; if (seen[n.info.name] > 1) n.info.name += " #" + seen[n.info.name]; }
+    const changed = ns.map((n) => n.id).join() !== nodes.map((n) => n.id).join();
+    for (const n of ns) {
+      const p = prev[n.id];
+      if (p) { if (n.done > p.done) spawn(n.id, n.done - p.done, true); const started = Math.max(0, n.running - p.running) + (n.done - p.done); if (started > 0) spawn(n.id, started, false); }
+      prev[n.id] = { done: n.done, running: n.running };
+    }
+    nodes = ns;
+    if (changed) layout();
+    const on = ns.filter((n) => n.state === "online"), now = Date.now(), total = ns.reduce((a, n) => a + n.done, 0);
+    const last = samples[samples.length - 1];
+    samples.push({ t: now, done: total, rate: last ? Math.max(0, ((total - last.done) * 60000) / Math.max(1, now - last.t)) : 0 });
+    if (samples.length > 200) samples.shift();
+    const recent = samples.slice(-4), rate = recent.reduce((a, s) => a + s.rate, 0) / recent.length;
+    $("sMachines").textContent = on.length;
+    $("sCores").textContent = on.reduce((a, n) => a + n.info.cores, 0);
+    $("sGpus").textContent = on.reduce((a, n) => a + (n.info.gpus || []).length, 0);
+    $("sRate").textContent = Math.round(rate);
+    const sp = js.find((j) => j.cpuMs > 0 && j.wallMs > 0);
+    $("sSpeed").textContent = sp ? (sp.cpuMs / sp.wallMs).toFixed(1) + "x" : "-";
+    $("sum").textContent = `${on.length} of ${ns.length} online, ${gb(on.reduce((a, n) => a + n.info.freeMemMB, 0))} free memory`;
+    $("load").innerHTML = ns.map((n) => { const u = n.state === "online" ? Math.min(1, n.running / slots(n)) : 0; return `<div><span>${esc(n.info.name)}</span><span class="meter"><i style="width:${u * 100}%"></i></span><span class="num muted">${Math.round(u * 100)}%</span></div>`; }).join("") || '<p class="empty">No machines.</p>';
+    $("insights").innerHTML = insights(ns, js);
+    $("machines").innerHTML = machines(ns);
     $("sessions").innerHTML = sessions(ss);
     $("jobs").innerHTML = jobs(js);
+    drawChart();
   } catch (e) { if (e.message !== "unauthorized") $("sum").textContent = "hub not reachable: " + e.message; }
 }
 
-let local = false; // opened by the dcn app on the machine that runs the group
+let local = false;
 async function start() {
   if (!token) {
     try { const r = await fetch("/local/state"); if (r.ok) { const st = await r.json(); if (st.token) { token = st.token; local = true; } } } catch (_) {}
   }
   if (!token) return showLogin();
-  $("out").hidden = local; $("thisPC").hidden = !local;
   $("login").hidden = true; $("app").hidden = false;
-  $("invite").hidden = !isAdmin();
-  refresh();
+  $("out").hidden = local; $("thisPC").hidden = !local;
+  $("invite").hidden = $("demoBtn").hidden = !isAdmin();
+  layout(); refresh();
 }
-setInterval(() => { if (token && !$("app").hidden) refresh(); }, 2500);
+setInterval(() => { if (token && !$("app").hidden) refresh(); }, 1500);
 start();
 </script>
 </body>
