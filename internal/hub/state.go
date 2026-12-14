@@ -112,6 +112,26 @@ func (s *State) Join(info api.NodeInfo, now time.Time) string {
 	return id
 }
 
+// JoinGuest adds a phone. Its ID starts with "ph", so it stays a guest even if the hub forgets it.
+func (s *State) JoinGuest(info api.NodeInfo, now time.Time) string {
+	id := "ph" + s.NewID()
+	s.nodes[id] = &Node{ID: id, Info: info, Joined: now, LastSeen: now}
+	return id
+}
+
+func IsGuest(id string) bool { return strings.HasPrefix(id, "ph") }
+
+// ForBrowser says whether a phone's browser can run a job's tasks: only SWARM AI's own picture.
+func ForBrowser(sp api.JobSpec) bool {
+	a := sp.Argv
+	return len(a) == 10 && a[0] == "{swarm}" && a[1] == "compute" && a[2] == "fractal" && a[3] == "{item}" && a[9] == "{out}"
+}
+
+// canTake says whether machine m could ever run job j's tasks.
+func canTake(m *Node, j *Job) bool {
+	return fits(m.Info, j.Spec.Needs) && (!IsGuest(m.ID) || ForBrowser(j.Spec))
+}
+
 func (s *State) node(id string, now time.Time) *Node {
 	n := s.nodes[id]
 	if n == nil { // valid token, unknown machine: the hub lost its state (Render restart)
@@ -341,7 +361,10 @@ func (s *State) Poll(id string, req api.PollRequest, now time.Time) api.PollResp
 		return api.PollResponse{}
 	}
 	n := s.node(id, now)
-	n.Info, n.LastSeen = req.Info, now
+	n.LastSeen = now
+	if !IsGuest(id) { // a phone keeps what it said when it joined: it cannot claim more cores or tools
+		n.Info = req.Info
+	}
 	var resp api.PollResponse
 	listed := map[string]bool{}
 	for _, r := range req.Running {
@@ -427,7 +450,7 @@ func (s *State) pick(n *Node, freeCPU, freeGPU, freeMem int, now time.Time) (*Ta
 	var cs []cand
 	for _, j := range s.jobs {
 		need := j.Spec.Needs
-		if j.Status != "running" || !fits(n.Info, need) || cpusOf(need) > freeCPU || (need.GPU && freeGPU < 1) || (need.MemMB > 0 && need.MemMB > freeMem) {
+		if j.Status != "running" || !canTake(n, j) || cpusOf(need) > freeCPU || (need.GPU && freeGPU < 1) || (need.MemMB > 0 && need.MemMB > freeMem) {
 			continue
 		}
 		r := 0
@@ -466,7 +489,7 @@ func (s *State) leaveTail(n *Node, j *Job, now time.Time) bool {
 	}
 	var fastest float64
 	for _, m := range s.nodes {
-		if s.online(m, now) && fits(m.Info, j.Spec.Needs) {
+		if s.online(m, now) && canTake(m, j) {
 			fastest = max(fastest, m.Speed)
 		}
 	}
@@ -481,7 +504,7 @@ func (s *State) leaveTail(n *Node, j *Job, now time.Time) bool {
 	}
 	room := 0
 	for id, m := range s.nodes {
-		if id == n.ID || !s.online(m, now) || !fits(m.Info, j.Spec.Needs) || (m.Speed > 0 && m.Speed < fastest/2) {
+		if id == n.ID || !s.online(m, now) || !canTake(m, j) || (m.Speed > 0 && m.Speed < fastest/2) {
 			continue
 		}
 		free := Slots(m.Info)
@@ -495,7 +518,7 @@ func (s *State) leaveTail(n *Node, j *Job, now time.Time) bool {
 // or already produced a copy of it.
 func (s *State) someoneElse(t *Task, j *Job, except string, now time.Time) bool {
 	for id, m := range s.nodes {
-		if id != except && s.online(m, now) && fits(m.Info, j.Spec.Needs) && !contains(t.FailedOn, id) && !copiedBy(t, id) {
+		if id != except && s.online(m, now) && canTake(m, j) && !contains(t.FailedOn, id) && !copiedBy(t, id) {
 			return true
 		}
 	}
@@ -755,7 +778,7 @@ func (s *State) Jobs() []api.JobView {
 func (s *State) Nodes(now time.Time) []api.NodeView {
 	out := []api.NodeView{}
 	for _, n := range s.nodes {
-		v := api.NodeView{ID: n.ID, Info: n.Info, Done: n.Done, Strikes: n.Strikes, LastSeen: n.LastSeen, Speed: n.Speed}
+		v := api.NodeView{ID: n.ID, Info: n.Info, Done: n.Done, Strikes: n.Strikes, LastSeen: n.LastSeen, Speed: n.Speed, Guest: IsGuest(n.ID)}
 		switch {
 		case n.Quarantined:
 			v.State = "quarantined"

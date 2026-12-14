@@ -185,6 +185,7 @@ type NodeView struct {
 	Strikes  int       `json:"strikes,omitempty"`
 	LastSeen time.Time `json:"lastSeen"`
 	Speed    float64   `json:"speed,omitempty"` // learned: how fast it runs tasks against the others (1 = average)
+	Guest    bool      `json:"guest,omitempty"` // a phone's browser that joined from the QR code
 }
 
 // Remote apps ("sessions"): an app runs on another machine and its window shows here.

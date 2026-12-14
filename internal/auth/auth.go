@@ -19,6 +19,7 @@ import (
 const (
 	RoleNode  = "node"
 	RoleAdmin = "admin"
+	RoleGuest = "guest" // a phone's browser: it may only take picture strips and return them
 )
 
 type Secret []byte
@@ -42,6 +43,8 @@ func (s Secret) HubID() string { return s.mac("hub")[:12] }
 
 func (s Secret) NodeToken(id string) string { return "n." + id + "." + s.mac("node:"+id) }
 
+func (s Secret) GuestToken(id string) string { return "g." + id + "." + s.mac("guest:"+id) }
+
 func (s Secret) AdminToken() string { return "a." + s.mac("admin") }
 
 // Check returns the role and node id a token grants.
@@ -54,23 +57,44 @@ func (s Secret) Check(tok string) (role, id string, ok bool) {
 		if hmac.Equal([]byte(parts[2]), []byte(s.mac("node:"+parts[1]))) {
 			return RoleNode, parts[1], true
 		}
+	case len(parts) == 3 && parts[0] == "g" && parts[1] != "":
+		if hmac.Equal([]byte(parts[2]), []byte(s.mac("guest:"+parts[1]))) {
+			return RoleGuest, parts[1], true
+		}
 	}
 	return "", "", false
 }
 
 // NewInvite returns a code that lets machines join until it expires.
 func (s Secret) NewInvite(ttl time.Duration, now time.Time) string {
-	exp := now.Add(ttl).Unix()
-	return fmt.Sprintf("%d.%s", exp, s.mac(fmt.Sprintf("invite:%d", exp)))
+	return s.invite("invite", ttl, now)
 }
 
 func (s Secret) CheckInvite(code string, now time.Time) bool {
+	return s.checkInvite("invite", code, now)
+}
+
+// NewGuestInvite returns a code that lets phones join as guests until it expires.
+func (s Secret) NewGuestInvite(ttl time.Duration, now time.Time) string {
+	return s.invite("guest-invite", ttl, now)
+}
+
+func (s Secret) CheckGuestInvite(code string, now time.Time) bool {
+	return s.checkInvite("guest-invite", code, now)
+}
+
+func (s Secret) invite(kind string, ttl time.Duration, now time.Time) string {
+	exp := now.Add(ttl).Unix()
+	return fmt.Sprintf("%d.%s", exp, s.mac(fmt.Sprintf("%s:%d", kind, exp)))
+}
+
+func (s Secret) checkInvite(kind, code string, now time.Time) bool {
 	expS, sig, ok := strings.Cut(code, ".")
 	exp, err := strconv.ParseInt(expS, 10, 64)
 	if !ok || err != nil || now.Unix() > exp {
 		return false
 	}
-	return hmac.Equal([]byte(sig), []byte(s.mac(fmt.Sprintf("invite:%d", exp))))
+	return hmac.Equal([]byte(sig), []byte(s.mac(fmt.Sprintf("%s:%d", kind, exp))))
 }
 
 // Join is everything a new machine needs: where the hub is, how to recognise it, and the invite.

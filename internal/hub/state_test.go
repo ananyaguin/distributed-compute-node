@@ -445,3 +445,24 @@ func TestFindsStragglers(t *testing.T) {
 		t.Fatalf("10 s in, the running task is 5x the usual 2 s: %+v", slow)
 	}
 }
+
+func TestPhonesOnlyGetPictureStrips(t *testing.T) {
+	s := newState()
+	phone := s.JoinGuest(api.NodeInfo{Name: "Ana's phone", OS: "phone", Cores: 4, CPUShare: 100, MemMB: 4000}, sec(0))
+	if !IsGuest(phone) || IsGuest("n1") {
+		t.Fatalf("guest id %q", phone)
+	}
+	s.Submit(spec(3, api.Needs{}), "admin", sec(0)) // any command: never on a phone
+	pic := spec(3, api.Needs{})
+	pic.Argv = []string{"{swarm}", "compute", "fractal", "{item}", "3", "300", "200", "100", "1", "{out}"}
+	pid, _ := s.Submit(pic, "admin", sec(0))
+	got := poll(s, phone, sec(1))
+	if len(got) != 3 {
+		t.Fatalf("phone got %d tasks, want the 3 strips", len(got))
+	}
+	for _, a := range got {
+		if a.JobID != pid {
+			t.Fatalf("phone got a task of job %s", a.JobID)
+		}
+	}
+}

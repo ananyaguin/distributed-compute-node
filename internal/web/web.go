@@ -17,7 +17,11 @@ var (
 	appPage []byte
 	//go:embed send.html
 	send []byte // the Send to swarm dialog, in both pages
-	icon = appicon.PNG(64)
+	//go:embed phone.html
+	phonePage []byte
+	//go:embed phone-work.js
+	phoneWork []byte
+	icon      = appicon.PNG(64)
 )
 
 func init() {
@@ -34,7 +38,7 @@ func serve(b []byte) http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self'")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Write(b)
@@ -55,3 +59,19 @@ func Handler() http.Handler {
 
 // App serves the app's window.
 func App() http.Handler { return serve(appPage) }
+
+// Phone serves the page phones open from the QR code (/p) and its worker (/p/work.js).
+func Phone() http.Handler {
+	h := serve(phonePage)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/p":
+			h.ServeHTTP(w, r)
+		case "/p/work.js":
+			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+			w.Write(phoneWork)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}

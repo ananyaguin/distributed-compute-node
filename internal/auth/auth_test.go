@@ -49,3 +49,21 @@ func TestJoinCode(t *testing.T) {
 		t.Fatal("garbage accepted")
 	}
 }
+
+func TestPhonesGetTheirOwnPassAndInvite(t *testing.T) {
+	s := NewSecret()
+	now := time.Unix(1_800_000_000, 0)
+	if role, id, ok := s.Check(s.GuestToken("ph1")); !ok || role != RoleGuest || id != "ph1" {
+		t.Fatalf("guest token: %q %q %v", role, id, ok)
+	}
+	if _, _, ok := s.Check("g.ph1." + s.mac("node:ph1")); ok {
+		t.Fatal("a node's signature must not make a guest token")
+	}
+	guest, machine := s.NewGuestInvite(time.Hour, now), s.NewInvite(time.Hour, now)
+	if !s.CheckGuestInvite(guest, now) || s.CheckInvite(guest, now) || s.CheckGuestInvite(machine, now) {
+		t.Fatal("a phone's invite must not let a machine join, nor the other way round")
+	}
+	if s.CheckGuestInvite(guest, now.Add(2*time.Hour)) {
+		t.Fatal("expired phone invite accepted")
+	}
+}

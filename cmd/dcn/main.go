@@ -314,6 +314,7 @@ type hubRun struct {
 	fp     string
 	failed chan error
 	hs     *http.Server
+	phone  *http.Server // plain HTTP for phones on the LAN; nil if its port was taken
 }
 
 // startHub starts the hub stored in home()/hub (made on first use) on addr. plain serves HTTP
@@ -352,12 +353,32 @@ func startHub(ctx context.Context, addr string, plain bool, public string) (*hub
 		}
 	}
 	h := &hubRun{secret: secret, urls: urls, local: "https://127.0.0.1:" + port, failed: make(chan error, 1)}
+	var phoneLn net.Listener
+	var phoneURLs []string
 	if cert != nil {
 		h.fp = cert.Fingerprint
+		// phones join over plain HTTP on the LAN: they cannot pin the hub's own certificate
+		if phoneLn, err = net.Listen("tcp", envOr("DCN_PHONE_ADDR", ":7343")); err != nil {
+			log.Printf("phones cannot join: %v", err)
+		} else {
+			pp := strconv.Itoa(phoneLn.Addr().(*net.TCPAddr).Port)
+			for _, ip := range tlsutil.LocalIPs() {
+				if net.ParseIP(ip).To4() != nil {
+					phoneURLs = append(phoneURLs, "http://"+net.JoinHostPort(ip, pp)+"/p")
+				}
+			}
+		}
 	}
-	if h.srv, err = hub.NewServer(hub.Config{Dir: dir, Secret: secret, URLs: urls, Fingerprint: h.fp, Web: web.Handler()}); err != nil {
+	if h.srv, err = hub.NewServer(hub.Config{Dir: dir, Secret: secret, URLs: urls, Fingerprint: h.fp, Web: web.Handler(), PhoneURLs: phoneURLs}); err != nil {
 		ln.Close()
+		if phoneLn != nil {
+			phoneLn.Close()
+		}
 		return nil, err
+	}
+	if phoneLn != nil {
+		h.phone = &http.Server{Handler: h.srv.PhoneHandler(web.Phone()), ReadHeaderTimeout: 10 * time.Second}
+		go h.phone.Serve(phoneLn)
 	}
 	go h.srv.Run(ctx)
 	h.hs = &http.Server{Handler: h.srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
@@ -390,6 +411,9 @@ func (h *hubRun) close() {
 	shut, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	h.hs.Shutdown(shut)
+	if h.phone != nil {
+		h.phone.Shutdown(shut)
+	}
 	h.srv.Close()
 }
 

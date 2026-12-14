@@ -33,6 +33,7 @@ type Config struct {
 	TickEvery   time.Duration
 	MaxBlobMB   int64
 	Web         http.Handler // dashboard
+	PhoneURLs   []string     // where phones on the LAN open the guest page (plain HTTP)
 	Now         func() time.Time
 }
 
@@ -168,7 +169,7 @@ func (s *Server) auth(r *http.Request) (who, bool) {
 		return who{}, false
 	}
 	role, id, ok := s.cfg.Secret.Check(tok)
-	if ok && role == auth.RoleNode {
+	if ok && (role == auth.RoleNode || role == auth.RoleGuest) {
 		s.mu.Lock()
 		ok = !s.st.Revoked(id)
 		s.mu.Unlock()
@@ -187,6 +188,9 @@ func (s *Server) wrap(role string, h handler) http.HandlerFunc {
 		case role == "open":
 		case !ok:
 			writeJSON(w, 401, map[string]string{"error": "missing or invalid token"})
+			return
+		case (role == "guest") != (u.role == auth.RoleGuest): // phones only on the phone port, and only phones there
+			writeJSON(w, 403, map[string]string{"error": "this pass does not work here"})
 			return
 		case role == "admin" && u.role != auth.RoleAdmin:
 			writeJSON(w, 403, map[string]string{"error": "only the cluster admin can do this"})
@@ -231,6 +235,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /api/nodes/{id}/{action}", s.wrap("admin", s.nodeAction))
 	m.HandleFunc("DELETE /api/nodes/{id}", s.wrap("admin", s.removeNode))
 	m.HandleFunc("POST /api/invite", s.wrap("admin", s.invite))
+	m.HandleFunc("POST /api/phone/invite", s.wrap("admin", s.phoneInvite))
 	m.HandleFunc("POST /api/sessions", s.wrap("", s.openSession))
 	m.HandleFunc("GET /api/sessions", s.wrap("", s.sessions))
 	m.HandleFunc("GET /api/sessions/{id}", s.wrap("", s.session))
@@ -321,12 +326,16 @@ func (s *Server) result(w http.ResponseWriter, r *http.Request, u who) error {
 	return nil
 }
 
-func (s *Server) putBlob(w http.ResponseWriter, r *http.Request, _ who) error {
+func (s *Server) putBlob(w http.ResponseWriter, r *http.Request, u who) error {
 	sha := r.PathValue("sha")
 	if !blob.ValidSHA(sha) {
 		return fail(400, "invalid checksum")
 	}
-	if _, err := s.blobs.Put(r.Body, sha, s.cfg.MaxBlobMB<<20); err != nil {
+	max := s.cfg.MaxBlobMB << 20
+	if u.role == auth.RoleGuest {
+		max = 64 << 20 // a picture strip is a few hundred KB
+	}
+	if _, err := s.blobs.Put(r.Body, sha, max); err != nil {
 		if errors.Is(err, blob.ErrMismatch) {
 			return fail(400, "%v", err)
 		}
