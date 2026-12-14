@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"dcn/internal/api"
+	"dcn/internal/appicon"
 	"dcn/internal/apps"
 	"dcn/internal/auth"
 	"dcn/internal/client"
@@ -68,6 +69,7 @@ Other:
   dcn connect <url>           manage a hosted hub from here (needs DCN_SECRET)
   dcn service install         start at every login (dcn up on the hub machine, else dcn node)
   dcn service remove          stop starting at login
+  dcn app                     the desktop app: tray icon and window (what the installers start)
   dcn info                    what this machine offers
   dcn version
 
@@ -77,8 +79,12 @@ Data lives in $DCN_HOME (default: your user config folder/dcn).
 func main() {
 	log.SetFlags(log.Ltime)
 	if len(os.Args) < 2 {
-		fmt.Print(usage)
-		os.Exit(2)
+		if fi, err := os.Stdin.Stat(); err != nil || fi.Mode()&os.ModeCharDevice == 0 {
+			os.Args = append(os.Args, "app") // opened from a desktop icon, not a terminal
+		} else {
+			fmt.Print(usage)
+			os.Exit(2)
+		}
 	}
 	cmd, args := os.Args[1], os.Args[2:]
 	var err error
@@ -97,6 +103,10 @@ func main() {
 		err = cmdRun(cmd, args)
 	case "status":
 		err = cmdStatus(args)
+	case "app":
+		err = cmdApp(args)
+	case "icons":
+		err = cmdIcons(args)
 	case "cancel":
 		err = cmdCancel(args)
 	case "remove":
@@ -232,7 +242,6 @@ func cmdHub(args []string, withNode bool) error {
 	public := fs.String("public-url", os.Getenv("RENDER_EXTERNAL_URL"), "with --plain: the hub's public https:// address")
 	worker := workerFlags(fs)
 	fs.Parse(args)
-	dir := filepath.Join(home(), "hub")
 	if *plain {
 		if os.Getenv("DCN_SECRET") == "" || *public == "" {
 			return errors.New("--plain needs DCN_SECRET set and --public-url (or RENDER_EXTERNAL_URL)")
@@ -241,95 +250,138 @@ func cmdHub(args []string, withNode bool) error {
 			*addr = ":" + p
 		}
 	}
-	secret, err := loadSecret(dir)
+	ctx, stop := signalContext()
+	defer stop()
+	h, err := startHub(ctx, *addr, *plain, *public)
 	if err != nil {
 		return err
 	}
-	ln, err := net.Listen("tcp", *addr)
+	defer h.close()
+	if !*plain {
+		// the dashboard for this machine's browser: plain HTTP on localhost only, so no certificate warning
+		dash := ""
+		if dl, err := net.Listen("tcp", "127.0.0.1:7349"); err == nil {
+			ds := &http.Server{Handler: h.srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
+			go ds.Serve(dl)
+			go func() { <-ctx.Done(); ds.Close() }()
+			dash = "http://127.0.0.1:7349"
+		}
+		if err := h.saveAdmin(dash); err != nil {
+			return err
+		}
+	}
+	fmt.Printf("hub %s listening on %s\n\n", h.secret.HubID(), h.urls[0])
+	fmt.Printf("On each other machine run (code valid 1 hour, `dcn invite` makes another):\n\n  dcn join %s\n\n", h.srv.JoinCode(time.Hour))
+	if !*plain {
+		fmt.Print("Dashboard: dcn dashboard\n\n")
+	}
+	done := make(chan struct{})
+	if withNode && !*plain {
+		go func() {
+			defer close(done)
+			a := h.localNode()
+			worker(&a)
+			runNode(ctx, a, nil)
+		}()
+	} else {
+		close(done)
+	}
+	select {
+	case <-ctx.Done():
+	case err := <-h.failed:
+		log.Print(err)
+		stop()
+	}
+	<-done
+	return nil
+}
+
+// hubRun is a hub serving in this process.
+type hubRun struct {
+	srv    *hub.Server
+	secret auth.Secret
+	urls   []string // how other machines reach it
+	local  string   // how this machine reaches it
+	fp     string
+	failed chan error
+	hs     *http.Server
+}
+
+// startHub starts the hub stored in home()/hub (made on first use) on addr. plain serves HTTP
+// behind a host's HTTPS at public; otherwise it serves HTTPS with its own certificate and announces
+// itself on the LAN until ctx ends.
+func startHub(ctx context.Context, addr string, plain bool, public string) (*hubRun, error) {
+	dir := filepath.Join(home(), "hub")
+	secret, err := loadSecret(dir)
 	if err != nil {
-		return fmt.Errorf("cannot listen on %s (is a hub already running?): %w", *addr, err)
+		return nil, err
+	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, fmt.Errorf("cannot listen on %s (is a hub already running?): %w", addr, err)
 	}
 	port := strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
 	var urls []string
 	var cert *tlsutil.Cert
-	if *plain {
-		urls = []string{strings.TrimRight(*public, "/")}
+	if plain {
+		urls = []string{strings.TrimRight(public, "/")}
 	} else {
 		ips := tlsutil.LocalIPs()
-		if host, _, _ := net.SplitHostPort(*addr); host != "" && host != "0.0.0.0" && host != "::" {
+		if host, _, _ := net.SplitHostPort(addr); host != "" && host != "0.0.0.0" && host != "::" {
 			ips = []string{host} // bound to one address: only that one is reachable
 		}
 		for _, ip := range ips {
 			urls = append(urls, "https://"+net.JoinHostPort(ip, port))
 		}
 		if cert, err = tlsutil.LoadOrCreate(dir, append([]string{"127.0.0.1"}, ips...)); err != nil {
-			return err
+			ln.Close()
+			return nil, err
 		}
 		if len(urls) == 0 {
 			log.Print("no network address found: only this machine can reach the hub")
 			urls = []string{"https://127.0.0.1:" + port}
 		}
 	}
-	fp := ""
+	h := &hubRun{secret: secret, urls: urls, local: "https://127.0.0.1:" + port, failed: make(chan error, 1)}
 	if cert != nil {
-		fp = cert.Fingerprint
+		h.fp = cert.Fingerprint
 	}
-	srv, err := hub.NewServer(hub.Config{Dir: dir, Secret: secret, URLs: urls, Fingerprint: fp, Web: web.Handler()})
-	if err != nil {
-		return err
+	if h.srv, err = hub.NewServer(hub.Config{Dir: dir, Secret: secret, URLs: urls, Fingerprint: h.fp, Web: web.Handler()}); err != nil {
+		ln.Close()
+		return nil, err
 	}
-	ctx, stop := signalContext()
-	defer stop()
-	go srv.Run(ctx)
-	hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
-	serve := func() error { return hs.Serve(ln) }
-	local := []string{"https://127.0.0.1:" + port}
+	go h.srv.Run(ctx)
+	h.hs = &http.Server{Handler: h.srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	serve := func() error { return h.hs.Serve(ln) }
 	if cert != nil {
-		hs.TLSConfig = cert.ServerConfig()
-		serve = func() error { return hs.ServeTLS(ln, "", "") }
+		h.hs.TLSConfig = cert.ServerConfig()
+		serve = func() error { return h.hs.ServeTLS(ln, "", "") }
 		if p, err := strconv.Atoi(port); err == nil {
 			go discover.Announce(ctx, secret.HubID(), p)
-		}
-		// the dashboard for this machine's browser: plain HTTP on localhost only, so no certificate warning
-		dash := ""
-		if dl, err := net.Listen("tcp", "127.0.0.1:7349"); err == nil {
-			ds := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
-			go ds.Serve(dl)
-			go func() { <-ctx.Done(); ds.Close() }()
-			dash = "http://127.0.0.1:7349"
-		}
-		if err := save(adminFile(), access{URLs: local, Fingerprint: fp, Token: secret.AdminToken(), HubID: secret.HubID(), Dashboard: dash}); err != nil {
-			return err
 		}
 	}
 	go func() {
 		if err := serve(); err != nil && err != http.ErrServerClosed {
-			log.Print(err)
-			stop()
+			h.failed <- err
 		}
 	}()
-	fmt.Printf("hub %s listening on %s\n\n", secret.HubID(), urls[0])
-	fmt.Printf("On each other machine run (code valid 1 hour, `dcn invite` makes another):\n\n  dcn join %s\n\n", srv.JoinCode(time.Hour))
-	if cert != nil {
-		fmt.Print("Dashboard: dcn dashboard\n\n")
-	}
-	done := make(chan struct{})
-	if withNode && cert != nil {
-		go func() {
-			defer close(done)
-			a := access{URLs: local, Fingerprint: fp, Token: secret.NodeToken("local"), HubID: secret.HubID()}
-			worker(&a)
-			runNode(ctx, a)
-		}()
-	} else {
-		close(done)
-	}
-	<-ctx.Done()
-	<-done
+	return h, nil
+}
+
+func (h *hubRun) saveAdmin(dashboard string) error {
+	return save(adminFile(), access{URLs: []string{h.local}, Fingerprint: h.fp, Token: h.secret.AdminToken(), HubID: h.secret.HubID(), Dashboard: dashboard})
+}
+
+// localNode is the access for the worker that runs next to the hub.
+func (h *hubRun) localNode() access {
+	return access{URLs: []string{h.local}, Fingerprint: h.fp, Token: h.secret.NodeToken("local"), HubID: h.secret.HubID()}
+}
+
+func (h *hubRun) close() {
 	shut, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	hs.Shutdown(shut)
-	return srv.Close()
+	h.hs.Shutdown(shut)
+	h.srv.Close()
 }
 
 // cmdConnect makes this machine the admin of a hosted hub, using the hub's secret.
@@ -399,7 +451,7 @@ func cmdJoin(args []string) error {
 	fmt.Printf("joined hub %s as %s; working for it now (Ctrl+C to stop, `dcn node` to start again)\n", res.HubID, info.Name)
 	ctx, stop := signalContext()
 	defer stop()
-	runNode(ctx, a)
+	runNode(ctx, a, nil)
 	return nil
 }
 
@@ -410,11 +462,19 @@ func cmdNode(args []string) error {
 	}
 	ctx, stop := signalContext()
 	defer stop()
-	runNode(ctx, a)
+	runNode(ctx, a, nil)
 	return nil
 }
 
-func runNode(ctx context.Context, a access) {
+// runNode works for the hub until ctx ends. hold, if set, decides when the machine takes no new
+// tasks; by default that is while it runs on battery, unless a.Battery.
+func runNode(ctx context.Context, a access, hold func(onBattery bool) bool) {
+	if hold == nil {
+		if !a.Battery {
+			log.Print("on battery this machine finishes its tasks but takes no new ones (--battery changes that)")
+		}
+		hold = func(onBattery bool) bool { return onBattery && !a.Battery }
+	}
 	if a.CPUShare <= 0 || a.CPUShare > 100 {
 		a.CPUShare = 75
 	}
@@ -429,13 +489,10 @@ func runNode(ctx context.Context, a access) {
 	}
 	log.Printf("tasks are confined by: %s", sandbox.Level())
 	tun, start := hostApps(ctx, a, &info)
-	if !a.Battery {
-		log.Print("on battery this machine finishes its tasks but takes no new ones (--battery changes that)")
-	}
 	node.Run(ctx, node.Config{
 		Dir: filepath.Join(home(), "node"), HubURLs: a.URLs, Fingerprint: a.Fingerprint, Token: a.Token,
 		Info:   func() api.NodeInfo { hwinfo.Refresh(&info); return info },
-		Paused: func() bool { return info.OnBattery && !a.Battery },
+		Paused: func() bool { return hold(info.OnBattery) },
 		Exec: func(ctx context.Context, sp sandbox.Spec) (int, error) {
 			sp.AllowRead = append(sp.AllowRead, a.AllowRead...)
 			return sandbox.Run(ctx, sp)
@@ -562,4 +619,17 @@ func cmdRemove(args []string) error {
 		}
 	}
 	return fmt.Errorf("no machine named %s", args[0])
+}
+
+// cmdIcons writes the app icon files the installers need into a folder.
+func cmdIcons(args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: dcn icons <folder>")
+	}
+	for name, b := range map[string][]byte{"dcn.png": appicon.PNG(256), "dcn.ico": appicon.ICO(), "dcn.icns": appicon.ICNS()} {
+		if err := os.WriteFile(filepath.Join(args[0], name), b, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
 }

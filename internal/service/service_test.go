@@ -15,7 +15,7 @@ func TestSystemdUnit(t *testing.T) {
 }
 
 func TestLaunchAgent(t *testing.T) {
-	p := launchAgent("/usr/local/bin/dcn", []string{"up"}, "/Users/x/Library/Logs/dcn.log")
+	p := launchAgent(Label, "/usr/local/bin/dcn", []string{"up"}, "/Users/x/Library/Logs/dcn.log", true)
 	for _, want := range []string{"<string>/usr/local/bin/dcn</string>", "<string>up</string>", "<key>KeepAlive</key>", "<string>/Users/x/Library/Logs/dcn.log</string>", "<string>" + Label + "</string>"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("missing %q in\n%s", want, p)
@@ -27,6 +27,20 @@ func TestScheduledTask(t *testing.T) {
 	a := schtasksArgs(`C:\Users\x\AppData\Local\dcn\dcn.exe`, []string{"node"})
 	got := strings.Join(a, "|")
 	want := `/Create|/F|/SC|ONLOGON|/RL|LIMITED|/TN|dcn|/TR|conhost.exe --headless "C:\Users\x\AppData\Local\dcn\dcn.exe" node`
+	if got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+}
+
+func TestAutostartEntry(t *testing.T) {
+	d := desktopEntry("/usr/bin/dcn")
+	for _, want := range []string{"Exec=\"/usr/bin/dcn\" app --background", "Name=dcn", "Icon=dcn", "X-GNOME-Autostart-enabled=true"} {
+		if !strings.Contains(d, want+"\n") {
+			t.Errorf("missing %q in\n%s", want, d)
+		}
+	}
+	got := strings.Join(runKeyArgs(`C:\Users\x\AppData\Local\Programs\dcn\dcn-app.exe`), "|")
+	want := `add|HKCU\Software\Microsoft\Windows\CurrentVersion\Run|/v|dcn|/t|REG_SZ|/d|"C:\Users\x\AppData\Local\Programs\dcn\dcn-app.exe" app --background|/f`
 	if got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}

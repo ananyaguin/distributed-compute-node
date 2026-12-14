@@ -1,24 +1,48 @@
-// Package web is the hub's dashboard: one page that reads the hub's JSON API.
+// Package web is dcn's pages: the group dashboard (one page that reads the hub's JSON API) and the
+// app's own window.
 package web
 
 import (
 	_ "embed"
 	"net/http"
+
+	"dcn/internal/appicon"
 )
 
-//go:embed index.html
-var page []byte
+var (
+	//go:embed index.html
+	page []byte
+	//go:embed app.html
+	appPage []byte
+	icon    = appicon.PNG(64)
+)
 
-func Handler() http.Handler {
+func serve(b []byte) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/" {
-			http.NotFound(w, r)
+		if r.URL.Path == "/icon.png" {
+			w.Header().Set("Content-Type", "image/png")
+			w.Write(icon)
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Write(page)
+		w.Write(b)
 	})
 }
+
+// Handler serves the group dashboard at / (and the icon).
+func Handler() http.Handler {
+	h := serve(page)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" && r.URL.Path != "/icon.png" {
+			http.NotFound(w, r)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+// App serves the app's window.
+func App() http.Handler { return serve(appPage) }

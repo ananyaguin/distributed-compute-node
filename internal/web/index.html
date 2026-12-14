@@ -53,12 +53,13 @@
     <span class="sum" id="sum"></span>
     <span class="grow"></span>
     <button id="invite">Add a machine</button>
+    <a id="thisPC" href="/this" hidden>This computer</a>
     <button id="out">Sign out</button>
   </header>
   <main>
     <section id="inviteBox" hidden>
       <h2>Add a machine</h2>
-      <p class="muted">Run this on the new machine. The code works for one hour and for any number of machines.</p>
+      <p class="muted">Install dcn on the other computer, open it, choose <b>Join a group</b> and paste this code. It works for one hour and for any number of computers. (From a terminal: <code>dcn join &lt;code&gt;</code>.)</p>
       <pre id="inviteCode"></pre>
       <p><button id="copy">Copy</button></p>
     </section>
@@ -92,7 +93,7 @@ function showLogin(err) { $("app").hidden = true; $("login").hidden = false; $("
 $("go").onclick = () => { token = $("tok").value.trim(); sessionStorage.setItem("dcnToken", token); start(); };
 $("out").onclick = () => { sessionStorage.removeItem("dcnToken"); token = ""; showLogin(); };
 $("invite").onclick = async () => {
-  try { const r = await (await api("POST", "/api/invite", { minutes: 60 })).json(); $("inviteCode").textContent = "dcn join " + r.code; $("inviteBox").hidden = false; }
+  try { const r = await (await api("POST", "/api/invite", { minutes: 60 })).json(); $("inviteCode").textContent = r.code; $("inviteBox").hidden = false; }
   catch (e) { alert(e.message); }
 };
 $("copy").onclick = () => navigator.clipboard.writeText($("inviteCode").textContent);
@@ -173,8 +174,13 @@ async function refresh() {
   } catch (e) { if (e.message !== "unauthorized") $("sum").textContent = "hub not reachable: " + e.message; }
 }
 
-function start() {
+let local = false; // opened by the dcn app on the machine that runs the group
+async function start() {
+  if (!token) {
+    try { const r = await fetch("/local/state"); if (r.ok) { const st = await r.json(); if (st.token) { token = st.token; local = true; } } } catch (_) {}
+  }
   if (!token) return showLogin();
+  $("out").hidden = local; $("thisPC").hidden = !local;
   $("login").hidden = true; $("app").hidden = false;
   $("invite").hidden = !isAdmin();
   refresh();
