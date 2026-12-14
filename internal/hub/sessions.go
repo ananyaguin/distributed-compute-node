@@ -51,7 +51,7 @@ func (s *State) OpenSession(req api.SessionRequest, by string, now time.Time) (a
 		}
 		busy := 0
 		s.eachLeased(n.ID, func(_ *Task, j *Job) { busy += cpusOf(j.Spec.Needs) })
-		score := n.Info.FreeMemMB + 1024*(slots(n.Info)-busy) - 4096*s.sessionsOn(n.ID)
+		score := n.Info.FreeMemMB + 1024*(Slots(n.Info)-busy) - 4096*s.sessionsOn(n.ID)
 		if n.ID == by && req.On == "" {
 			score -= 1 << 30 // only when nothing else can
 		}

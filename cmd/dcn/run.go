@@ -336,6 +336,12 @@ func missing(n api.Needs, nodes []api.NodeView) string {
 		if lack == "" && n.GPU && len(nd.Info.GPUs) == 0 {
 			lack = "a GPU"
 		}
+		if lack == "" && max(1, n.CPUs) > hub.Slots(nd.Info) {
+			lack = fmt.Sprintf("%d offered CPU cores", n.CPUs)
+		}
+		if lack == "" && n.MemMB > nd.Info.MemMB*8/10 {
+			lack = fmt.Sprintf("%d MB of free memory", n.MemMB)
+		}
 		if lack == "" {
 			return ""
 		}

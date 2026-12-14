@@ -123,7 +123,8 @@ func (s *State) online(n *Node, now time.Time) bool {
 	return now.Sub(n.LastSeen) <= OfflineAfter && !n.Paused && !n.Quarantined
 }
 
-func slots(info api.NodeInfo) int {
+// Slots is how many CPU cores a machine offers to tasks.
+func Slots(info api.NodeInfo) int {
 	share := info.CPUShare
 	if share <= 0 || share > 100 {
 		share = 100
@@ -146,7 +147,7 @@ func fits(info api.NodeInfo, need api.Needs) bool {
 	if need.MemMB > 0 && need.MemMB > info.MemMB*8/10 {
 		return false
 	}
-	return cpusOf(need) <= slots(info)
+	return cpusOf(need) <= Slots(info)
 }
 
 func (s *State) SetPaused(id string, paused bool) error {
@@ -347,7 +348,7 @@ func (s *State) Poll(id string, req api.PollRequest, now time.Time) api.PollResp
 }
 
 func (s *State) assign(n *Node, now time.Time) []api.Assignment {
-	freeCPU, freeGPU, freeMem := slots(n.Info), len(n.Info.GPUs), n.Info.MemMB*8/10
+	freeCPU, freeGPU, freeMem := Slots(n.Info), len(n.Info.GPUs), n.Info.MemMB*8/10
 	s.eachLeased(n.ID, func(_ *Task, j *Job) {
 		freeCPU -= cpusOf(j.Spec.Needs)
 		freeMem -= j.Spec.Needs.MemMB

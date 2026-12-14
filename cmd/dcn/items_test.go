@@ -76,3 +76,16 @@ func TestMissingCapability(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestMissingRoomForCPUsAndMemory(t *testing.T) {
+	nodes := []api.NodeView{{State: "online", Info: api.NodeInfo{Cores: 16, CPUShare: 75, MemMB: 16000}}}
+	if got := missing(api.Needs{CPUs: 16}, nodes); got != "16 offered CPU cores" {
+		t.Fatalf("got %q", got)
+	}
+	if got := missing(api.Needs{MemMB: 15000}, nodes); got != "15000 MB of free memory" {
+		t.Fatalf("got %q", got)
+	}
+	if got := missing(api.Needs{CPUs: 12, MemMB: 12000}, nodes); got != "" {
+		t.Fatalf("got %q", got)
+	}
+}
