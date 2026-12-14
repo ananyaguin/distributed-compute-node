@@ -6,97 +6,106 @@
 <title>SWARM AI</title>
 <link rel="icon" href="/icon.png">
 <style>
-  :root { --bg: #f3f1ec; --card: #faf9f6; --ink: #16161a; --muted: #7a776f; --line: #dcd8cf; --accent: #ff4f1a; --ok: #2f7d4f; --warn: #b7791f; --bad: #c0392b; --soft: #ebe8e0; }
-  [data-theme="dark"] { --bg: #0d0d0f; --card: #141417; --ink: #ecebe7; --muted: #8a8880; --line: #26262b; --accent: #ff6a3d; --ok: #5fbf86; --warn: #e0a84a; --bad: #ef6b5b; --soft: #1c1c20; }
+  :root { --bg: #f3f1ec; --card: #faf9f6; --ink: #16161a; --muted: #7a776f; --line: #dcd8cf; --accent: #ff4f1a; --ok: #2f7d4f; --warn: #b7791f; --bad: #c0392b; --soft: #ebe8e0; --glow: rgba(255, 79, 26, .18); }
+  [data-theme="dark"] { --bg: #0b0b0d; --card: #131316; --ink: #ecebe7; --muted: #8a8880; --line: #25252a; --accent: #ff6a3d; --ok: #5fbf86; --warn: #e0a84a; --bad: #ef6b5b; --soft: #1c1c20; --glow: rgba(255, 106, 61, .22); }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  body { margin: 0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); transition: background .3s, color .3s; }
+  html, body { height: 100%; }
+  body { margin: 0; font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); transition: background .3s, color .3s; overflow: hidden; }
   .num, code, pre, .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
-  header { display: flex; align-items: center; gap: 18px; padding: 16px 28px; border-bottom: 1px solid var(--line); }
-  .mark { font: 700 15px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .32em; }
-  .mark i { font-style: normal; color: var(--accent); }
-  .grow { flex: 1; }
-  main { max-width: 1240px; margin: 0 auto; padding: 22px 28px 70px; display: grid; gap: 22px; }
-  .strip { display: grid; grid-template-columns: repeat(5, 1fr); border: 1px solid var(--line); border-radius: 4px; }
-  .stat { padding: 14px 18px; border-right: 1px solid var(--line); }
-  .stat:last-child { border-right: none; }
-  .stat b { display: block; font: 600 26px/1.1 ui-monospace, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
-  .stat span { color: var(--muted); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
-  .stat.hot b { color: var(--accent); }
-  .hero { display: grid; grid-template-columns: 1.7fr 1fr; gap: 22px; }
-  .panel { border: 1px solid var(--line); border-radius: 4px; background: var(--card); padding: 16px 18px; }
-  h2 { font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; display: flex; gap: 8px; align-items: center; }
-  h2 .live { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 1.6s infinite; }
-  @keyframes pulse { 50% { opacity: .25; } }
-  #map { width: 100%; height: 380px; display: block; }
-  #chart { width: 100%; height: 120px; display: block; }
-  .side { display: grid; gap: 22px; align-content: start; }
-  .load { display: grid; gap: 8px; }
-  .load div { display: grid; grid-template-columns: 90px 1fr 46px; gap: 10px; align-items: center; font-size: 12px; }
-  .meter { height: 4px; background: var(--soft); border-radius: 2px; overflow: hidden; }
-  .meter i { display: block; height: 100%; background: var(--accent); transition: width .6s; }
-  .insights { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
-  .insights li { padding-left: 14px; position: relative; }
-  .insights li::before { content: ""; position: absolute; left: 0; top: 8px; width: 5px; height: 5px; background: var(--accent); }
-  table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { color: var(--muted); font-weight: 500; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
-  tr:last-child td { border-bottom: none; }
-  .tag { display: inline-block; padding: 0 6px; border: 1px solid var(--line); border-radius: 3px; font-size: 11px; margin: 0 4px 3px 0; }
-  .online, .done, .running { color: var(--ok); } .offline, .canceled, .ended { color: var(--muted); } .paused, .starting, .verifying { color: var(--warn); } .failed, .quarantined { color: var(--bad); }
-  .bar { height: 4px; background: var(--soft); border-radius: 2px; overflow: hidden; min-width: 140px; margin-top: 6px; }
-  .bar span { display: block; height: 100%; background: var(--ink); transition: width .6s; }
-  button { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 3px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+  button { font: inherit; font-size: 12.5px; padding: 6px 12px; border-radius: 4px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; transition: border-color .2s, background .2s; }
   button:hover { border-color: var(--ink); }
   button.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
-  .icon { width: 34px; padding: 6px 0; }
-  pre { background: var(--soft); border-radius: 3px; padding: 10px; white-space: pre-wrap; word-break: break-all; margin: 8px 0 0; font-size: 12px; }
-  .muted { color: var(--muted); }
-  .empty { color: var(--muted); padding: 4px 0; }
-  .demos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
-  .demo { border: 1px solid var(--line); border-radius: 4px; padding: 14px; display: grid; gap: 8px; align-content: start; }
-  .demo b { font-size: 14px; }
-  .demo p { margin: 0; color: var(--muted); font-size: 13px; }
-  #login { max-width: 460px; margin: 90px auto; }
-  input { font: inherit; width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 3px; background: var(--card); color: var(--ink); }
-  .err { color: var(--bad); }
+  input { font: inherit; width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); color: var(--ink); }
   a { color: var(--ink); text-underline-offset: 3px; }
-  .duo { display: grid; grid-template-columns: 1.7fr 1fr; gap: 22px; }
-  .mosaic { display: grid; grid-template-columns: repeat(auto-fill, minmax(15px, 1fr)); gap: 3px; margin-top: 10px; }
-  .mosaic i { aspect-ratio: 1; border-radius: 2px; background: var(--soft); transition: background .5s, transform .5s; }
+  .muted { color: var(--muted); }
+
+  /* one screen: header, key numbers, three columns, machine dock */
+  #app { height: 100vh; display: grid; grid-template-rows: 52px 78px minmax(0, 1fr) 132px; gap: 12px; padding: 0 16px 14px; }
+  header { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); margin: 0 -16px; padding: 0 16px; }
+  .mark { font: 700 14px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .32em; }
+  .mark i { font-style: normal; color: var(--accent); }
+  .grow { flex: 1; }
+  .panel { border: 1px solid var(--line); border-radius: 6px; background: var(--card); padding: 12px 14px; min-height: 0; min-width: 0; display: flex; flex-direction: column; position: relative; overflow: hidden; }
+  h2 { font-size: 10.5px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; display: flex; gap: 8px; align-items: center; white-space: nowrap; }
+  h2 .live { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 1.6s infinite; }
+  h2 .right { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 400; }
+  @keyframes pulse { 50% { opacity: .25; } }
+  .kpis { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+  .kpi { border: 1px solid var(--line); border-radius: 6px; background: var(--card); padding: 10px 14px; display: flex; flex-direction: column; justify-content: center; }
+  .kpi b { font: 600 24px/1.1 ui-monospace, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; transition: color .3s; }
+  .kpi span { color: var(--muted); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; margin-top: 3px; }
+  .kpi.hot b { color: var(--accent); }
+  .kpi.flash { animation: flash .8s; }
+  @keyframes flash { 30% { box-shadow: 0 0 0 3px var(--glow); } }
+  .main { display: grid; grid-template-columns: 1.3fr 1.05fr .8fr; gap: 12px; min-height: 0; }
+  .col { display: grid; gap: 12px; min-height: 0; }
+  .colB { grid-template-rows: minmax(0, 1fr) 150px; }
+  .colC { grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr); }
+  canvas.fill { flex: 1; width: 100%; min-height: 0; display: block; }
+  .stage { flex: 1; position: relative; min-height: 0; }
+  .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .stage .mosaic { position: absolute; inset: 0; overflow: hidden; align-content: start; }
+  .mosaic { display: grid; grid-template-columns: repeat(auto-fill, minmax(16px, 1fr)); gap: 3px; }
+  .mosaic i { aspect-ratio: 1; border-radius: 3px; background: var(--soft); transition: background .5s; }
   .mosaic i.run { animation: tile 1s ease-in-out infinite alternate; }
   .mosaic i.failed { background: var(--bad) !important; }
   @keyframes tile { from { transform: scale(.7); opacity: .55; } to { transform: scale(1); opacity: 1; } }
-  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; }
-  .legend span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; background: var(--c); }
-  .events { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; font-size: 13px; }
-  .events li { display: grid; grid-template-columns: 62px 1fr; gap: 8px; animation: slide .5s ease-out; }
-  .events time { color: var(--muted); font: 11px ui-monospace, Menlo, monospace; padding-top: 2px; }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11.5px; margin-top: 8px; min-height: 17px; }
+  .legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; background: var(--c); }
+  .empty { color: var(--muted); position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 20px; }
+  .list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; overflow: hidden; align-content: start; }
+  .insights li { padding-left: 16px; position: relative; }
+  .insights li::before { content: ""; position: absolute; left: 0; top: 6px; width: 7px; height: 7px; border-radius: 2px; background: var(--c, var(--accent)); }
+  .insights li.ai::before { background: none; border: 1.5px solid var(--c, var(--accent)); transform: rotate(45deg); width: 6px; height: 6px; }
+  .events li.muted { display: block; }
+  .events li { display: grid; grid-template-columns: 54px 1fr; gap: 6px; animation: slide .5s ease-out; }
+  .events time { color: var(--muted); font: 10.5px ui-monospace, Menlo, monospace; padding-top: 2px; }
   @keyframes slide { from { opacity: 0; transform: translateY(-6px); } }
-  .load div { grid-template-columns: 90px 1fr 80px 40px !important; }
-  .load canvas { width: 80px; height: 20px; }
-  body.present header { border-bottom: none; }
-  body.present #jobs, body.present #detail, body.present #machines, body.present #sessions, body.present #demoBox, body.present #inviteBox, body.present .pz { display: none !important; }
-  body.present main { max-width: none; }
-  body.present #map { height: 62vh; }
-  body.present .stat b { font-size: 34px; }
-  @media (max-width: 900px) { .duo { grid-template-columns: 1fr; } }
-  @media (max-width: 900px) { .hero, .demos { grid-template-columns: 1fr; } .strip { grid-template-columns: repeat(2, 1fr); } }
+  .dock { display: flex; gap: 12px; overflow-x: auto; overflow-y: hidden; }
+  .mcard { flex: 1 0 300px; max-width: 440px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); padding: 10px 12px 10px 15px; display: grid; grid-template-rows: auto 1fr auto; gap: 4px; position: relative; overflow: hidden; }
+  .mcard::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--c); }
+  .mcard .top { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+  .mcard .top b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mcard .top .muted { white-space: nowrap; font-size: 11px; }
+  .mcard canvas { width: 100%; height: 100%; min-height: 0; }
+  .mcard .row { display: flex; gap: 10px; font-size: 11.5px; align-items: center; }
+  .mcard button { padding: 2px 8px; font-size: 11px; margin-left: auto; }
+  .badge { font-size: 10px; padding: 0 6px; border-radius: 9px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  .badge.warn { color: var(--warn); border-color: var(--warn); }
+  .badge.off { color: var(--bad); border-color: var(--bad); }
+  .online, .done, .running { color: var(--ok); } .offline, .canceled, .ended { color: var(--muted); } .paused, .starting, .verifying { color: var(--warn); } .failed, .quarantined { color: var(--bad); }
+
+  /* drawers, menu and dialogs over the screen */
+  .shade { position: fixed; inset: 0; background: rgba(0, 0, 0, .35); z-index: 5; animation: fade .2s; }
+  @keyframes fade { from { opacity: 0; } }
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(760px, 92vw); background: var(--bg); border-left: 1px solid var(--line); z-index: 6; padding: 18px 20px; overflow: auto; animation: in .25s ease-out; }
+  @keyframes in { from { transform: translateX(40px); opacity: 0; } }
+  .drawer h3 { margin: 0 0 12px; font-size: 15px; display: flex; align-items: center; gap: 10px; }
+  .menu { position: fixed; z-index: 6; width: 380px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px; box-shadow: 0 12px 40px rgba(0, 0, 0, .25); animation: fade .15s; }
+  .menu button { display: block; width: 100%; text-align: left; border: none; padding: 10px 12px; border-radius: 6px; }
+  .menu button:hover { background: var(--soft); }
+  .menu button b { display: block; font-size: 13px; }
+  .menu button span { color: var(--muted); font-size: 12px; }
+  .dialog { position: fixed; z-index: 6; left: 50%; top: 22%; transform: translateX(-50%); width: min(600px, 92vw); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 20px; animation: fade .2s; }
+  pre { background: var(--soft); border-radius: 4px; padding: 10px; white-space: pre-wrap; word-break: break-all; margin: 8px 0 0; font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; }
+  .bar { height: 4px; background: var(--soft); border-radius: 2px; overflow: hidden; min-width: 120px; margin-top: 5px; }
+  .bar span { display: block; height: 100%; background: var(--accent); transition: width .6s; }
+  .tag { display: inline-block; padding: 0 6px; border: 1px solid var(--line); border-radius: 3px; font-size: 11px; margin: 0 4px 3px 0; }
+  .toast { position: fixed; left: 50%; bottom: 160px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 9px 16px; border-radius: 20px; z-index: 7; animation: fade .2s; }
+  #login { max-width: 460px; margin: 90px auto; }
+  .err { color: var(--bad); }
+
+  body.present header button:not(#present):not(#theme), body.present #thisPC { display: none; }
+  body.present #app { grid-template-rows: 52px 96px minmax(0, 1fr) 132px; }
+  body.present .kpi b { font-size: 32px; }
+  @media (max-width: 1100px), (max-height: 640px) { body { overflow: auto; } #app { height: auto; grid-template-rows: auto; } .main { grid-template-columns: 1fr; } .main > * { min-height: 360px; } .kpis { grid-template-columns: repeat(3, 1fr); } .dock { min-height: 132px; } }
 </style>
 </head>
 <body>
-<header>
-  <span class="mark">SWARM<i>.</i>AI</span>
-  <span class="muted" id="sum"></span>
-  <span class="grow"></span>
-  <button id="demoBtn">Demo</button>
-  <button id="present" title="Full screen for a projector">Present</button>
-  <button id="invite">Add a machine</button>
-  <a id="thisPC" href="/this" hidden>This computer</a>
-  <button id="out">Sign out</button>
-  <button id="theme" title="Switch light or dark"></button>
-</header>
-
 <div id="login" hidden>
   <div class="panel">
     <h2>Sign in</h2>
@@ -106,62 +115,81 @@
   </div>
 </div>
 
-<main id="app" hidden>
-  <div class="strip">
-    <div class="stat"><b class="num" id="sMachines">0</b><span>machines online</span></div>
-    <div class="stat"><b class="num" id="sCores">0</b><span>cores in the swarm</span></div>
-    <div class="stat"><b class="num" id="sGpus">0</b><span>GPUs</span></div>
-    <div class="stat hot"><b class="num" id="sRate">0</b><span>tasks per minute</span></div>
-    <div class="stat hot"><b class="num" id="sSpeed">-</b><span>parallel speedup</span></div>
+<div id="app" hidden>
+  <header>
+    <span class="mark">SWARM<i>.</i>AI</span>
+    <span class="muted" id="sum"></span>
+    <span class="grow"></span>
+    <button class="primary" id="demoBtn">Run a demo</button>
+    <button id="invite">Add a machine</button>
+    <button id="jobsBtn">Jobs</button>
+    <button id="machinesBtn">Machines</button>
+    <a id="thisPC" href="/this" hidden>This computer</a>
+    <button id="present" title="Full screen for a projector">Present</button>
+    <button id="out">Sign out</button>
+    <button id="theme" title="Switch light or dark"></button>
+  </header>
+
+  <div class="kpis">
+    <div class="kpi"><b class="num" id="kMachines">0</b><span>machines online</span></div>
+    <div class="kpi"><b class="num" id="kCores">0</b><span>cores in the swarm</span></div>
+    <div class="kpi hot"><b class="num" id="kRate">0</b><span>tasks per minute</span></div>
+    <div class="kpi hot"><b class="num" id="kSpeed">-</b><span>faster than one core</span></div>
+    <div class="kpi"><b class="num" id="kEta">-</b><span>predicted finish</span></div>
+    <div class="kpi"><b class="num" id="kWork">0 s</b><span>compute delivered</span></div>
   </div>
 
-  <section class="panel" id="inviteBox" hidden>
-    <h2>Add a machine</h2>
-    <p class="muted">Install SWARM AI on the other computer, open it, choose <b>Join a group</b> and paste this code. It works for one hour, for any number of computers.</p>
-    <pre id="inviteCode" class="mono"></pre>
-    <p><button id="copy">Copy code</button></p>
-  </section>
-
-  <section class="panel" id="demoBox" hidden>
-    <h2>Demo scenarios</h2>
-    <div class="demos">
-      <div class="demo"><b>Burst</b><p>200 short tasks land at once. Watch them fan out to every free core and come back.</p><button data-demo="burst">Run burst</button></div>
-      <div class="demo"><b>Heavy compute</b><p>48 prime-counting tasks. The swarm learns which machine is fastest and predicts the finish.</p><button data-demo="heavy">Run heavy compute</button></div>
-      <div class="demo"><b>Owner comes back</b><p>While a job runs, type <code>swarm stress</code> on any machine, like its owner opening a heavy program. Its CPU ring turns grey and the swarm moves new work to the others.</p></div>
-      <div class="demo"><b>Failover drill</b><p>Takes the busiest machine out for 15 seconds: it finishes what it holds, gets nothing new, and the queue flows to the others.</p><button data-demo="failover">Run drill</button></div>
+  <div class="main">
+    <section class="panel"><h2><span class="live"></span>Live swarm <span class="right muted" id="mapNote"></span></h2><canvas class="fill" id="map"></canvas></section>
+    <div class="col colB">
+      <section class="panel"><h2 id="jobTitle">Work in progress</h2>
+        <div class="stage"><canvas id="pic" hidden></canvas><canvas id="picFx" hidden></canvas><div class="mosaic" id="mosaic"></div>
+          <div class="empty" id="stageEmpty"><span>Click <b>Run a demo</b>, then <b>4K picture</b>, to watch the swarm paint a picture together.</span></div></div>
+        <div class="legend" id="legend"></div></section>
+      <section class="panel"><h2>Progress and AI forecast <span class="right muted" id="fcNote"></span></h2><canvas class="fill" id="chart"></canvas></section>
     </div>
-    <p class="muted" id="demoMsg"></p>
-  </section>
-
-  <div class="hero">
-    <section class="panel"><h2><span class="live"></span>Live swarm</h2><canvas id="map"></canvas></section>
-    <div class="side">
-      <section class="panel"><h2>Throughput, tasks per minute</h2><canvas id="chart"></canvas></section>
-      <section class="panel"><h2>Load by machine: tasks and CPU</h2><div class="load" id="load"></div></section>
-      <section class="panel"><h2>Swarm intelligence</h2><ul class="insights" id="insights"></ul></section>
+    <div class="col colC">
+      <section class="panel"><h2>Swarm intelligence</h2><ul class="list insights" id="insights"></ul></section>
+      <section class="panel"><h2>Live events</h2><ul class="list events" id="events"><li class="muted">Waiting for something to happen.</li></ul></section>
     </div>
   </div>
 
-  <div class="duo">
-    <section class="panel" id="mosaicBox"><h2>Job mosaic <span class="muted" id="mosaicName"></span></h2><div class="legend" id="legend"></div><div class="mosaic" id="mosaic"><p class="empty">Each task of the running job shows here as a tile, in the colour of the machine that runs it.</p></div></section>
-    <section class="panel"><h2>Live events</h2><ul class="events" id="events"><li class="muted">Waiting for something to happen.</li></ul></section>
-  </div>
+  <div class="dock" id="dock"></div>
+</div>
 
-  <section class="panel pz"><h2>Jobs</h2><div id="jobs"></div></section>
-  <section class="panel" id="detail" hidden><h2 id="detailTitle"></h2><div id="detailBody"></div></section>
-  <section class="panel pz"><h2>Machines</h2><div id="machines"></div></section>
-  <section class="panel pz"><h2>Apps open on other machines</h2><div id="sessions"></div></section>
-</main>
+<div class="shade" id="shade" hidden></div>
+<div class="menu" id="demoMenu" hidden>
+  <button data-demo="fractal"><b>4K picture</b><span>120 strips of a fractal, painted by every machine. Built in: works on any system.</span></button>
+  <button data-demo="burst"><b>Burst</b><span>200 short tasks fan out to every free core. Needs Python.</span></button>
+  <button data-demo="heavy"><b>Heavy compute</b><span>48 prime-counting tasks; the swarm learns who is fastest. Needs Python.</span></button>
+  <button data-demo="failover"><b>Failover drill</b><span>Takes the busiest machine out for 15 seconds while a job runs.</span></button>
+  <button data-demo="owner"><b>Owner comes back</b><span>How to load a machine so the swarm moves work away from it.</span></button>
+</div>
+<div class="dialog" id="inviteBox" hidden>
+  <h2>Add a machine</h2>
+  <p class="muted">Install SWARM AI on the other computer, open it, choose <b>Join a group</b> and paste this code. It works for one hour, for any number of computers.</p>
+  <pre id="inviteCode" class="mono"></pre>
+  <p><button class="primary" id="copy">Copy code</button> <button data-close>Close</button></p>
+</div>
+<div class="dialog" id="ownerBox" hidden>
+  <h2>Owner comes back</h2>
+  <p>While a job runs, load one machine as if its owner opened a heavy program. Its ring turns grey, the events say the swarm backs off, and its work moves to the others.</p>
+  <table><tr><td>Linux</td><td><code>swarm stress</code></td></tr><tr><td>Windows</td><td><code>&amp; "$env:LOCALAPPDATA\Programs\SWARM AI\swarm.exe" stress</code></td></tr><tr><td>macOS</td><td><code>"/Applications/SWARM AI.app/Contents/MacOS/swarm-$(uname -m)" stress</code></td></tr></table>
+  <p class="muted">All cores and 1 GB for a minute; <code>--cpu 50 --mem 2G --time 2m</code> changes that.</p>
+  <p><button data-close>Close</button></p>
+</div>
+<div class="drawer" id="jobsDrawer" hidden><h3>Jobs <span class="grow"></span><button data-close>Close</button></h3><div id="jobs"></div><div id="detail"></div></div>
+<div class="drawer" id="machinesDrawer" hidden><h3>Machines <span class="grow"></span><button data-close>Close</button></h3><div id="machines"></div><h3 style="margin-top:22px">Apps open on other machines</h3><div id="sessions"></div></div>
 
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
+const css = (v) => getComputedStyle(root).getPropertyValue(v).trim();
 root.dataset.theme = localStorage.getItem("swarmTheme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
 const themeLabel = () => { $("theme").textContent = root.dataset.theme === "dark" ? "Light" : "Dark"; };
 themeLabel();
 $("theme").onclick = () => { root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark"; localStorage.setItem("swarmTheme", root.dataset.theme); themeLabel(); drawChart(); };
-const css = (v) => getComputedStyle(root).getPropertyValue(v).trim();
 
 let token = "";
 const m = location.hash.match(/token=([^&]+)/);
@@ -179,277 +207,396 @@ const getJSON = async (p) => (await api("GET", p)).json();
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const gb = (mb) => (mb / 1024).toFixed(1) + " GB";
 const ago = (t) => { const s = Math.round((Date.now() - new Date(t)) / 1000); return s < 60 ? s + "s ago" : s < 3600 ? Math.round(s / 60) + " min ago" : Math.round(s / 3600) + " h ago"; };
-const dur = (s) => s < 60 ? s + " s" : s < 3600 ? Math.round(s / 60) + " min" : (s / 3600).toFixed(1) + " h";
+const dur = (s) => s < 60 ? Math.round(s) + " s" : s < 3600 ? Math.round(s / 60) + " min" : (s / 3600).toFixed(1) + " h";
 const offered = (n) => Math.max(1, Math.floor(n.info.cores * (n.info.cpuShare || 100) / 100));
 const slots = (n) => (n.info.ownerPct > 0 ? Math.max(0, Math.min(offered(n), Math.floor((n.info.cores * (100 - n.info.ownerPct)) / 100))) : offered(n));
 const palette = ["#ff4f1a", "#3b82f6", "#22a06b", "#a855f7", "#e0a800", "#14b8c4", "#ec4899", "#84cc16"];
 const colorOf = (id) => palette[Math.max(0, nodes.findIndex((n) => n.id === id)) % palette.length];
+function toast(msg) { const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.append(t); setTimeout(() => t.remove(), 3500); }
 
 function showLogin(err) { $("app").hidden = true; $("login").hidden = false; $("loginErr").textContent = err || ""; }
 $("go").onclick = () => { token = $("tok").value.trim(); sessionStorage.setItem("dcnToken", token); start(); };
 $("out").onclick = () => { sessionStorage.removeItem("dcnToken"); token = ""; showLogin(); };
-$("invite").onclick = async () => {
-  try { const r = await (await api("POST", "/api/invite", { minutes: 60 })).json(); $("inviteCode").textContent = r.code; $("inviteBox").hidden = false; }
-  catch (e) { alert(e.message); }
-};
-$("copy").onclick = () => navigator.clipboard.writeText($("inviteCode").textContent);
-$("demoBtn").onclick = () => { $("demoBox").hidden = !$("demoBox").hidden; };
 
-// ---------- live swarm map: the hub in the middle, machines around it, tasks flying between ----------
-const map = $("map"), mctx = map.getContext("2d");
+// ---------- overlays ----------
+const overlays = ["demoMenu", "inviteBox", "ownerBox", "jobsDrawer", "machinesDrawer"];
+function open(id) { for (const o of overlays) $(o).hidden = o !== id; $("shade").hidden = !id; if (id === "jobsDrawer" || id === "machinesDrawer") refresh(); }
+$("shade").onclick = () => open(null);
+addEventListener("keydown", (e) => { if (e.key === "Escape") open(null); });
+$("demoBtn").onclick = () => { const r = $("demoBtn").getBoundingClientRect(), mm = $("demoMenu"); mm.style.top = r.bottom + 6 + "px"; mm.style.left = Math.max(8, Math.min(innerWidth - 390, r.left)) + "px"; open("demoMenu"); };
+$("jobsBtn").onclick = () => open("jobsDrawer");
+$("machinesBtn").onclick = () => open("machinesDrawer");
+$("invite").onclick = async () => {
+  try { const r = await (await api("POST", "/api/invite", { minutes: 60 })).json(); $("inviteCode").textContent = r.code; open("inviteBox"); }
+  catch (e) { toast(e.message); }
+};
+$("copy").onclick = () => { navigator.clipboard.writeText($("inviteCode").textContent); toast("Code copied"); };
+$("present").onclick = () => {
+  const on = document.body.classList.toggle("present");
+  if (on && root.requestFullscreen) root.requestFullscreen().catch(() => {});
+  if (!on && document.fullscreenElement) document.exitFullscreen();
+  $("present").textContent = on ? "Exit" : "Present";
+};
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && document.body.classList.contains("present")) $("present").click(); });
+
+// ---------- live swarm map ----------
+const map = $("map");
 let nodes = [], particles = [], prev = {}, pos = {}, notes = [];
+function fit(c) {
+  const d = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); }
+  const x = c.getContext("2d"); x.setTransform(d, 0, 0, d, 0, 0); return [x, w, h];
+}
 function layout() {
-  const w = map.clientWidth, h = map.clientHeight, r = Math.min(w, h) * 0.37;
-  const ring = nodes.filter((n) => n.id !== "local");
-  pos = { hub: { x: w / 2, y: h / 2 }, local: { x: w / 2, y: h / 2 } };
-  ring.forEach((n, i) => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / Math.max(1, ring.length); pos[n.id] = { x: w / 2 + r * Math.cos(a), y: h / 2 + r * Math.sin(a) }; });
+  const w = map.clientWidth, h = map.clientHeight, ring = nodes.filter((n) => n.id !== "local"), r = Math.min(w * 0.3, h * 0.32);
+  pos = { hub: { x: w / 2, y: h * 0.44 } };
+  pos.local = pos.hub;
+  if (ring.length === 1) { pos.hub = pos.local = { x: w * 0.27, y: h * 0.45 }; pos[ring[0].id] = { x: w * 0.73, y: h * 0.45 }; return; } // two machines side by side
+  ring.forEach((n, i) => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / Math.max(1, ring.length); pos[n.id] = { x: w / 2 + r * 1.3 * Math.cos(a), y: h * 0.44 + r * Math.sin(a) }; });
 }
 function spawn(id, count, back) {
   if (id === "local") return;
-  for (let i = 0; i < Math.min(count, 40); i++) particles.push({ id, back, t: -i * 0.06 - Math.random() * 0.3, v: 0.012 + Math.random() * 0.01, j: (Math.random() - 0.5) * 30 });
+  for (let i = 0; i < Math.min(count, 40); i++) particles.push({ id, back, t: -i * 0.05 - Math.random() * 0.3, v: 0.011 + Math.random() * 0.008, j: (Math.random() - 0.5) * 40 });
 }
 function draw(now) {
-  const dpr = devicePixelRatio || 1, w = map.clientWidth, h = map.clientHeight;
-  if (map.width !== w * dpr || map.height !== h * dpr) { map.width = w * dpr; map.height = h * dpr; layout(); }
-  mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  mctx.globalAlpha = 0.32; mctx.fillStyle = css("--card"); mctx.fillRect(0, 0, w, h); mctx.globalAlpha = 1; // fade, not clear: motion trails
+  const [x, w, h] = fit(map);
+  if (!pos.hub || pos.w !== w || pos.h !== h) { layout(); pos.w = w; pos.h = h; }
   const ink = css("--ink"), muted = css("--muted"), line = css("--line"), acc = css("--accent"), card = css("--card");
-  const hub = pos.hub || { x: w / 2, y: h / 2 };
+  x.globalAlpha = 0.3; x.fillStyle = card; x.fillRect(0, 0, w, h); x.globalAlpha = 1; // fade, not clear: motion trails
+  const hub = pos.hub;
+  x.fillStyle = line; for (let gx = 10; gx < w; gx += 22) for (let gy = 10; gy < h; gy += 22) x.fillRect(gx, gy, 1, 1);
   for (const n of nodes) {
     const p = pos[n.id]; if (!p || n.id === "local") continue;
-    mctx.strokeStyle = line; mctx.lineWidth = 1; mctx.setLineDash(n.state === "online" ? [] : [3, 4]);
-    mctx.beginPath(); mctx.moveTo(hub.x, hub.y); mctx.lineTo(p.x, p.y); mctx.stroke();
+    const g = x.createLinearGradient(hub.x, hub.y, p.x, p.y); g.addColorStop(0, line); g.addColorStop(1, n.running ? colorOf(n.id) + "aa" : line);
+    x.strokeStyle = g; x.lineWidth = n.running ? 1.6 : 1; x.setLineDash(n.state === "online" ? [] : [3, 4]);
+    x.beginPath(); x.moveTo(hub.x, hub.y); x.lineTo(p.x, p.y); x.stroke();
   }
-  mctx.setLineDash([]);
+  x.setLineDash([]);
   particles = particles.filter((q) => q.t < 1);
   for (const q of particles) {
-    q.t += q.v;
-    if (q.t < 0) continue;
+    q.t += q.v; if (q.t < 0) continue;
     const p = pos[q.id]; if (!p) continue;
-    const a = q.back ? p : hub, b = q.back ? hub : p, t = q.t, nx = -(b.y - a.y), ny = b.x - a.x, l = Math.hypot(nx, ny) || 1, bend = (Math.sin(t * Math.PI) * q.j) / l;
-    mctx.fillStyle = q.back ? colorOf(q.id) : ink; mctx.globalAlpha = q.back ? 0.95 : 0.55;
-    mctx.beginPath(); mctx.arc(a.x + (b.x - a.x) * t + nx * bend, a.y + (b.y - a.y) * t + ny * bend, q.back ? 2.6 : 2, 0, 7); mctx.fill();
+    const a = q.back ? p : hub, b = q.back ? hub : p, t = q.t * q.t * (3 - 2 * q.t), nx = -(b.y - a.y), ny = b.x - a.x, l = Math.hypot(nx, ny) || 1, bend = (Math.sin(t * Math.PI) * q.j) / l;
+    x.fillStyle = q.back ? colorOf(q.id) : ink; x.globalAlpha = q.back ? 1 : 0.6;
+    x.beginPath(); x.arc(a.x + (b.x - a.x) * t + nx * bend, a.y + (b.y - a.y) * t + ny * bend, q.back ? 3 : 2.2, 0, 7); x.fill();
   }
+  x.globalAlpha = 1;
   const beat = (Math.sin(now / 500) + 1) / 2;
-  mctx.strokeStyle = acc; mctx.lineWidth = 1; mctx.globalAlpha = 0.12 + beat * 0.2;
-  mctx.beginPath(); mctx.arc(hub.x, hub.y, 34 + beat * 6, 0, 7); mctx.stroke(); mctx.globalAlpha = 1;
+  for (let k = 0; k < 2; k++) { x.strokeStyle = acc; x.lineWidth = 1; x.globalAlpha = (0.1 + beat * 0.2) / (k + 1); x.beginPath(); x.arc(hub.x, hub.y, 42 + beat * 8 + k * 14, 0, 7); x.stroke(); }
+  x.globalAlpha = 1;
   for (const n of nodes) {
     const p = pos[n.id]; if (!p) continue;
-    const isHub = n.id === "local", r = isHub ? 22 : 12 + Math.min(14, n.info.cores * 0.6), u = Math.min(1, n.running / slots(n)), on = n.state === "online";
-    mctx.fillStyle = card; mctx.strokeStyle = on ? ink : muted; mctx.lineWidth = 1.2; mctx.setLineDash(on ? [] : [3, 3]);
-    mctx.beginPath(); if (isHub) mctx.rect(p.x - r, p.y - r, 2 * r, 2 * r); else mctx.arc(p.x, p.y, r, 0, 7); mctx.fill(); mctx.stroke(); mctx.setLineDash([]);
-    const col = colorOf(n.id), cpu = on ? Math.max(0, n.info.cpuPct || 0) / 100 : 0, own = on ? (n.info.ownerPct || 0) / 100 : 0, R = r + (isHub ? 9 : 5);
-    if (u > 0) { mctx.strokeStyle = col; mctx.lineWidth = 3; mctx.beginPath(); mctx.arc(p.x, p.y, R, -Math.PI / 2, -Math.PI / 2 + u * 2 * Math.PI); mctx.stroke(); }
-    if (on) { // outer ring: the machine's real CPU use, owner's part grey
-      mctx.lineWidth = 2; mctx.strokeStyle = line; mctx.beginPath(); mctx.arc(p.x, p.y, R + 6, 0, 7); mctx.stroke();
-      mctx.strokeStyle = muted; mctx.beginPath(); mctx.arc(p.x, p.y, R + 6, -Math.PI / 2, -Math.PI / 2 + own * 2 * Math.PI); mctx.stroke();
-      mctx.strokeStyle = acc; mctx.beginPath(); mctx.arc(p.x, p.y, R + 6, -Math.PI / 2 + own * 2 * Math.PI, -Math.PI / 2 + Math.max(own, cpu) * 2 * Math.PI); mctx.stroke();
-      mctx.fillStyle = col; mctx.globalAlpha = 0.12 + 0.3 * u; mctx.beginPath(); mctx.arc(p.x, p.y, r - 3, 0, 7); mctx.fill(); mctx.globalAlpha = 1;
+    const isHub = n.id === "local", r = isHub ? 24 : 15 + Math.min(10, n.info.cores * 0.5), on = n.state === "online", col = colorOf(n.id);
+    const u = on ? Math.min(1, n.running / Math.max(1, offered(n))) : 0, cpu = on ? Math.max(0, n.info.cpuPct || 0) / 100 : 0, own = on ? (n.info.ownerPct || 0) / 100 : 0, R = r + (isHub ? 9 : 6);
+    if (u > 0) { const glow = x.createRadialGradient(p.x, p.y, r * 0.5, p.x, p.y, R + 28); glow.addColorStop(0, col + "55"); glow.addColorStop(1, col + "00"); x.fillStyle = glow; x.beginPath(); x.arc(p.x, p.y, R + 28, 0, 7); x.fill(); }
+    x.fillStyle = card; x.strokeStyle = on ? ink : muted; x.lineWidth = 1.3; x.setLineDash(on ? [] : [3, 3]);
+    x.beginPath(); if (isHub) x.roundRect(p.x - r, p.y - r, 2 * r, 2 * r, 6); else x.arc(p.x, p.y, r, 0, 7); x.fill(); x.stroke(); x.setLineDash([]);
+    if (on) {
+      x.fillStyle = col; x.globalAlpha = 0.12 + 0.45 * u; x.beginPath(); x.arc(p.x, p.y, r - 4, 0, 7); x.fill(); x.globalAlpha = 1;
+      x.lineCap = "round";
+      x.strokeStyle = line; x.lineWidth = 3; x.beginPath(); x.arc(p.x, p.y, R, 0, 7); x.stroke();
+      if (u > 0) { x.strokeStyle = col; x.beginPath(); x.arc(p.x, p.y, R, -Math.PI / 2, -Math.PI / 2 + u * 2 * Math.PI); x.stroke(); }
+      x.lineWidth = 2; x.strokeStyle = line; x.beginPath(); x.arc(p.x, p.y, R + 6, 0, 7); x.stroke();
+      if (own > 0) { x.strokeStyle = muted; x.beginPath(); x.arc(p.x, p.y, R + 6, -Math.PI / 2, -Math.PI / 2 + own * 2 * Math.PI); x.stroke(); }
+      if (cpu > own) { x.strokeStyle = acc; x.beginPath(); x.arc(p.x, p.y, R + 6, -Math.PI / 2 + own * 2 * Math.PI, -Math.PI / 2 + cpu * 2 * Math.PI); x.stroke(); }
+      x.lineCap = "butt";
+      const k = Math.min(n.running, 24);
+      for (let i = 0; i < k; i++) { const a = now / 1300 + (i * 2 * Math.PI) / k; x.fillStyle = col; x.beginPath(); x.arc(p.x + Math.cos(a) * (R + 13), p.y + Math.sin(a) * (R + 13), 1.8, 0, 7); x.fill(); }
+      x.fillStyle = ink; x.font = "600 12px ui-monospace, Menlo, monospace"; x.textAlign = "center"; x.fillText(Math.round(cpu * 100) + "%", p.x, p.y + 4);
     }
-    mctx.fillStyle = on ? ink : muted; mctx.font = "600 12px system-ui, sans-serif"; mctx.textAlign = "center";
-    mctx.fillText(n.info.name + (isHub ? " (hub)" : ""), p.x, p.y + r + (isHub ? 32 : 26));
-    mctx.fillStyle = muted; mctx.font = "11px ui-monospace, Menlo, monospace";
-    mctx.fillText(`CPU ${Math.round(cpu * 100)}%  ${n.running}/${slots(n)} tasks${n.speed ? "  " + n.speed.toFixed(1) + "x" : ""}${(n.info.gpus || []).length ? "  GPU" : ""}`, p.x, p.y + r + (isHub ? 46 : 40));
-    if (on && own >= 0.2) { mctx.fillStyle = css("--warn"); mctx.fillText("owner busy: swarm backs off", p.x, p.y + r + (isHub ? 60 : 54)); }
-    if (!on) mctx.fillText(n.state, p.x, p.y + 4);
+    x.textAlign = "center"; x.fillStyle = on ? ink : muted; x.font = "600 12px system-ui, sans-serif";
+    x.fillText(n.info.name + (isHub ? " (hub)" : ""), p.x, p.y + R + 30);
+    x.fillStyle = muted; x.font = "10.5px ui-monospace, Menlo, monospace";
+    x.fillText(on ? `${n.running}/${slots(n)} tasks${n.speed ? "  " + n.speed.toFixed(1) + "x speed" : ""}` : n.state, p.x, p.y + R + 44);
+    if (on && own >= 0.2) { x.fillStyle = css("--warn"); x.fillText("owner busy: swarm backs off", p.x, p.y + R + 58); }
   }
-  if (!nodes.length) { mctx.fillStyle = muted; mctx.textAlign = "center"; mctx.font = "13px system-ui"; mctx.fillText("No machines yet. Click Add a machine.", w / 2, h / 2); }
+  if (!nodes.length) { x.fillStyle = muted; x.textAlign = "center"; x.font = "13px system-ui"; x.fillText("No machines yet. Click Add a machine.", w / 2, h / 2); }
   requestAnimationFrame(draw);
 }
 requestAnimationFrame(draw);
-addEventListener("resize", () => { layout(); drawChart(); });
+addEventListener("resize", () => { layout(); drawChart(); paintAll(); });
 
-// ---------- throughput chart ----------
-const chart = $("chart"), cctx = chart.getContext("2d");
-let samples = [];
-function drawChart() {
-  const dpr = devicePixelRatio || 1, w = chart.clientWidth, h = chart.clientHeight;
-  chart.width = w * dpr; chart.height = h * dpr; cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const pts = samples.slice(-80), max = Math.max(10, ...pts.map((s) => s.rate));
-  cctx.strokeStyle = css("--line"); cctx.beginPath(); cctx.moveTo(0, h - 0.5); cctx.lineTo(w, h - 0.5); cctx.stroke();
-  if (pts.length < 2) return;
-  const X = (i) => (i / (pts.length - 1)) * w, Y = (v) => h - 4 - (v / max) * (h - 18);
-  cctx.beginPath(); pts.forEach((s, i) => (i ? cctx.lineTo(X(i), Y(s.rate)) : cctx.moveTo(X(i), Y(s.rate))));
-  cctx.strokeStyle = css("--accent"); cctx.lineWidth = 1.6; cctx.stroke();
-  cctx.lineTo(w, h); cctx.lineTo(0, h); cctx.closePath(); cctx.fillStyle = css("--accent"); cctx.globalAlpha = 0.08; cctx.fill(); cctx.globalAlpha = 1;
-  cctx.fillStyle = css("--muted"); cctx.font = "11px ui-monospace, Menlo, monospace"; cctx.fillText("peak " + Math.round(max), 4, 11);
+// ---------- the job on stage: a picture filling in, or a mosaic of tasks ----------
+let focus = null, pic = null;
+const pool = { busy: 0, queue: [] };
+function fractalSpec(j) { const a = j.spec.argv; return a[1] === "compute" && a[2] === "fractal" ? { strips: +a[4], w: +a[5], h: +a[6] } : null; }
+function picGeom(f) { const s = $("pic").parentElement, W = s.clientWidth, H = s.clientHeight, k = Math.min(W / f.w, H / f.h); return { k, ox: (W - f.w * k) / 2, oy: (H - f.h * k) / 2 }; }
+function newPic(id, f) {
+  pic = { job: id, f, done: {}, strips: {}, flashes: [], running: [] };
+  const [x, W, H] = fit($("pic")), g = picGeom(f);
+  x.clearRect(0, 0, W, H); x.fillStyle = css("--soft"); x.fillRect(g.ox, g.oy, f.w * g.k, f.h * g.k);
 }
-
-// ---------- swarm intelligence: what the hub has learned, in words ----------
-function insights(ns, js) {
-  const out = [], on = ns.filter((n) => n.state === "online"), learned = on.filter((n) => n.speed);
-  if (learned.length > 1) {
-    const f = learned.reduce((a, b) => (b.speed > a.speed ? b : a)), s = learned.reduce((a, b) => (b.speed < a.speed ? b : a));
-    if (f !== s) out.push(`<b>${esc(f.info.name)}</b> runs tasks ${(f.speed / s.speed).toFixed(1)}x faster than <b>${esc(s.info.name)}</b>, learned from ${f.done + s.done} finished tasks.` + (f.speed >= 2 * s.speed ? ` So ${esc(s.info.name)} leaves the last tasks of each job to faster machines, and jobs end sooner.` : ""));
+function rowsOf(f, s) { const y0 = Math.floor((s * f.h) / f.strips); return [y0, Math.floor(((s + 1) * f.h) / f.strips) - y0]; }
+function paintStrip(s, img) {
+  const f = pic.f, g = picGeom(f), [x] = fit($("pic")), [y0, n] = rowsOf(f, s);
+  x.imageSmoothingQuality = "high";
+  x.drawImage(img, g.ox, g.oy + y0 * g.k, f.w * g.k, n * g.k + 0.6);
+}
+function paintAll() { if (!pic) return; const keep = pic; newPic(keep.job, keep.f); Object.assign(pic, { done: keep.done, strips: keep.strips, running: keep.running }); for (const s in pic.strips) paintStrip(+s, pic.strips[s]); }
+async function fetchStrip(jobID, s, sha, nodeID) {
+  const buf = await (await api("GET", "/api/blobs/" + sha)).arrayBuffer();
+  if (!pic || pic.job !== jobID) return;
+  const f = pic.f, rgb = new Uint8Array(buf), rows = Math.max(1, Math.floor(rgb.length / 3 / f.w)), data = new ImageData(f.w, rows);
+  for (let i = 0, p = 0; p < data.data.length; i += 3, p += 4) { data.data[p] = rgb[i]; data.data[p + 1] = rgb[i + 1]; data.data[p + 2] = rgb[i + 2]; data.data[p + 3] = 255; }
+  const img = await createImageBitmap(data);
+  pic.strips[s] = img; paintStrip(s, img);
+  pic.flashes.push({ s, col: colorOf(nodeID), t: performance.now() });
+}
+function pump() {
+  while (pool.busy < 6 && pool.queue.length) {
+    const job = pool.queue.shift(); pool.busy++;
+    fetchStrip(...job).catch(() => { if (pic) delete pic.done[job[1]]; }).finally(() => { pool.busy--; pump(); });
   }
-  for (const j of js.filter((j) => j.status === "running").slice(0, 2))
-    out.push(j.etaSec ? `Job <b>${esc(j.name)}</b> should finish in about <b>${dur(j.etaSec)}</b> at its current pace.` : `Job <b>${esc(j.name)}</b> is starting: its finish is predicted once the first tasks return.`);
-  const last = js.find((j) => j.status === "done" && j.cpuMs > 0);
-  if (last && last.wallMs > 0) out.push(`Job <b>${esc(last.name)}</b> did ${dur(Math.round(last.cpuMs / 1000))} of work in ${dur(Math.max(1, Math.round(last.wallMs / 1000)))}: <b>${(last.cpuMs / last.wallMs).toFixed(1)}x</b> faster than one core.`);
-  const idle = on.reduce((a, n) => a + Math.max(0, slots(n) - n.running), 0);
-  if (on.length) out.push(idle ? `${idle} cores are free right now: the swarm can take more work.` : `Every offered core is busy: new tasks wait for the next free one.`);
-  for (const n of ns) {
-    if ((n.info.ownerPct || 0) >= 20 && n.state === "online") out.push(`<b>${esc(n.info.name)}</b>: its owner is using ${n.info.ownerPct}% of the CPU, so the swarm gives it ${slots(n)} of ${offered(n)} cores and sends the rest of the work elsewhere.`);
-    if (n.state === "paused") out.push(`<b>${esc(n.info.name)}</b> is paused: its work goes to the others.`);
-    else if (n.state === "offline") out.push(`<b>${esc(n.info.name)}</b> is offline. Its unfinished tasks go to other machines.`);
-    else if (n.info.onBattery) out.push(`<b>${esc(n.info.name)}</b> is on battery and takes new work only if allowed.`);
-    if (n.strikes) out.push(`<b>${esc(n.info.name)}</b> returned results the others disagreed with (${n.strikes} strikes).`);
-  }
-  for (const j of js.filter((j) => (j.counts || {}).failed).slice(0, 2)) out.push(`Job <b>${esc(j.name)}</b> has ${j.counts.failed} failed tasks: open it to read their logs.`);
-  return [...notes, ...out].slice(0, 7).map((s) => `<li>${s}</li>`).join("") || "<li>Run a job to see what the swarm learns.</li>";
 }
-
-// ---------- tables ----------
-function machines(list) {
-  let h = "<table><tr><th>Machine</th><th>State</th><th>System</th><th>CPU</th><th>Memory free</th><th>GPU</th><th>Tools</th><th>Tasks</th><th>Speed</th><th></th></tr>";
-  for (const n of list) {
-    const i = n.info, tools = Object.keys(i.tools || {}).filter((t) => t !== "gpu" && t !== "nvidia-smi");
-    const act = isAdmin() ? `<button data-node="${esc(n.id)}" data-act="${n.state === "paused" ? "resume" : "pause"}">${n.state === "paused" ? "Resume" : "Pause"}</button>` : "";
-    h += `<tr><td><b>${esc(i.name)}</b><div class="muted">seen ${ago(n.lastSeen)}</div></td><td class="${esc(n.state)}">${esc(n.state)}${i.onBattery ? '<div class="muted">on battery</div>' : ""}</td>
-      <td>${esc(i.os)}/${esc(i.arch)}</td><td class="num">${i.cores} cores, ${i.cpuShare}%</td><td class="num">${gb(i.freeMemMB)} / ${gb(i.memMB)}</td>
-      <td>${(i.gpus || []).map((g) => esc(g.name)).join("<br>") || '<span class="muted">none</span>'}</td>
-      <td>${tools.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</td>
-      <td class="num">${n.running} running<div class="muted">${n.done} done</div></td><td class="num">${n.speed ? n.speed.toFixed(2) + "x" : '<span class="muted">learning</span>'}</td><td>${act}</td></tr>`;
-  }
-  return h + "</table>";
-}
-function sessions(list) {
-  const open = list.filter((s) => s.state !== "ended");
-  if (!open.length) return '<p class="empty">None. Open one from any machine with <code>swarm open chrome</code>.</p>';
-  let h = "<table><tr><th>App</th><th>Runs on</th><th>Shown on</th><th>State</th><th>Opened</th><th></th></tr>";
-  for (const s of open) h += `<tr><td><b>${esc(s.app)}</b></td><td>${esc(s.node)}</td><td>${esc(s.by || "hub")}</td><td class="${esc(s.state)}">${esc(s.state)}</td><td>${ago(s.created)}</td><td><button data-close="${esc(s.id)}">Close</button></td></tr>`;
-  return h + "</table>";
-}
-function jobs(list) {
-  if (!list.length) return '<p class="empty">No jobs yet. Open <b>Demo</b> above to run one.</p>';
-  let h = "<table><tr><th>Job</th><th>Status</th><th>Progress</th><th>Finish</th><th>Speedup</th><th>Started</th><th></th></tr>";
-  for (const j of list.slice(0, 12)) {
-    const c = j.counts || {}, done = c.done || 0, failed = c.failed || 0, t = j.total || 1, run = (c.running || 0) + (c.verifying || 0);
-    const btn = j.status === "running" ? `<button data-cancel="${esc(j.id)}">Cancel</button>` : `<button data-zip="${esc(j.id)}">Download</button>`;
-    h += `<tr><td><a href="#" data-job="${esc(j.id)}">${esc(j.id)}</a> <b>${esc(j.name)}</b></td><td class="${esc(j.status)}">${esc(j.status)}</td>
-      <td><span class="num">${done}/${j.total}</span>${failed ? ` <span class="failed">${failed} failed</span>` : ""}${run ? ` <span class="muted">${run} running</span>` : ""}<div class="bar"><span style="width:${(100 * done) / t}%"></span></div></td>
-      <td class="num">${j.status === "running" ? (j.etaSec ? "~" + dur(j.etaSec) : '<span class="muted">predicting</span>') : '<span class="muted">-</span>'}</td>
-      <td class="num">${j.cpuMs && j.wallMs ? (j.cpuMs / j.wallMs).toFixed(1) + "x" : "-"}</td><td>${ago(j.created)}</td><td>${btn}</td></tr>`;
-  }
-  return h + "</table>";
-}
-async function detail(id) {
-  const j = await getJSON("/api/jobs/" + encodeURIComponent(id));
-  $("detailTitle").textContent = `${j.id} ${j.name}`;
-  let h = `<pre>${esc(j.spec.argv.join(" "))}</pre><table><tr><th>Item</th><th>State</th><th>Machine</th><th>Time</th><th>Tries</th><th>Last message</th></tr>`;
-  for (const t of j.tasks) {
-    const last = (t.tries || [])[t.tries ? t.tries.length - 1 : 0];
-    h += `<tr><td>${esc(t.item.id)}</td><td class="${esc(t.state)}">${esc(t.state)}</td><td>${esc(t.node)}</td><td class="num">${t.result ? (t.result.elapsedMs / 1000).toFixed(1) + " s" : ""}</td><td>${(t.tries || []).length}</td><td>${last && t.state !== "done" ? "<pre>" + esc((last.error || "") + "\n" + (last.log || "").slice(-600)) + "</pre>" : ""}</td></tr>`;
-  }
-  $("detailBody").innerHTML = h + "</table>";
-  $("detail").hidden = false;
-  $("detail").scrollIntoView({ behavior: "smooth" });
-}
-
-// ---------- demo scenarios ----------
-const items = (n, f) => Array.from({ length: n }, (_, i) => ({ id: String(i + 1), value: String(f(i)) }));
-const demos = {
-  burst: { name: "burst", argv: ["python3", "-c", "import sys,time;time.sleep(0.8+int(sys.argv[1])%7*0.3)", "{item}"], needs: { tools: ["python3"] }, items: items(200, (i) => i) },
-  heavy: { name: "primes", argv: ["python3", "-c", "import sys;n=int(sys.argv[1]);print(sum(1 for k in range(2,n) if all(k%d for d in range(2,int(k**.5)+1))))", "{item}"], needs: { tools: ["python3"] }, items: items(48, (i) => 600000 + i * 15000) },
-};
-async function runDemo(kind) {
-  const msg = $("demoMsg");
-  if (kind === "failover") {
-    const busy = nodes.filter((n) => n.state === "online" && n.running > 0).sort((a, b) => b.running - a.running)[0];
-    if (!busy) { msg.textContent = "Start Burst or Heavy compute first, then run the drill while tasks are running."; return; }
-    await api("POST", `/api/nodes/${encodeURIComponent(busy.id)}/pause`);
-    notes = [`Drill: <b>${esc(busy.info.name)}</b> was taken out with ${busy.running} tasks running. It finishes those; every new task goes to the other machines.`];
-    msg.textContent = `${busy.info.name} is paused for 15 seconds.`;
-    setTimeout(async () => { await api("POST", `/api/nodes/${encodeURIComponent(busy.id)}/resume`).catch(() => {}); notes = [`Drill over: <b>${esc(busy.info.name)}</b> is back and takes work again.`]; msg.textContent = ""; refresh(); }, 15000);
-  } else {
-    const r = await (await api("POST", "/api/jobs", demos[kind])).json();
-    msg.textContent = `Started ${demos[kind].name} (${r.id || "job"}). Watch the live swarm.`;
-  }
-  refresh();
-}
-
-document.addEventListener("click", async (e) => {
-  const d = e.target.dataset;
-  try {
-    if (d.demo) await runDemo(d.demo);
-    if (d.node) { await api("POST", `/api/nodes/${encodeURIComponent(d.node)}/${d.act}`); refresh(); }
-    if (d.cancel && confirm("Stop job " + d.cancel + "?")) { await api("POST", `/api/jobs/${encodeURIComponent(d.cancel)}/cancel`); refresh(); }
-    if (d.close) { await api("DELETE", "/api/sessions/" + encodeURIComponent(d.close)); refresh(); }
-    if (d.job) { e.preventDefault(); detail(d.job); }
-    if (d.zip) {
-      const b = await (await api("GET", `/api/jobs/${encodeURIComponent(d.zip)}/zip`)).blob();
-      const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = d.zip + ".zip"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+function fx(now) {
+  const c = $("picFx");
+  if (pic && !c.hidden) {
+    const [x, W, H] = fit(c), f = pic.f, g = picGeom(f); x.clearRect(0, 0, W, H);
+    for (const r of pic.running) {
+      const [y0, n] = rowsOf(f, r.s), yy = g.oy + y0 * g.k, hh = Math.max(2, n * g.k);
+      x.fillStyle = r.col; x.globalAlpha = 0.22; x.fillRect(g.ox, yy, f.w * g.k, hh);
+      const sx = g.ox + ((now / 1100 + r.s * 0.137) % 1) * (f.w * g.k - 18); x.globalAlpha = 0.95; x.fillRect(sx, yy, 18, hh); x.globalAlpha = 1;
     }
-  } catch (err) { alert(err.message); }
-});
-
-// ---------- per-machine CPU history, job mosaic, live events ----------
-const cpuHist = {};
-function sparks() {
-  for (const c of document.querySelectorAll(".load canvas")) {
-    const h = cpuHist[c.dataset.id] || [], d = devicePixelRatio || 1, W = 80, H = 20;
-    c.width = W * d; c.height = H * d; const x = c.getContext("2d"); x.setTransform(d, 0, 0, d, 0, 0);
-    if (h.length < 2) continue;
-    x.beginPath(); h.forEach((v, i) => { const X = W - (h.length - 1 - i) * (W / 39), Y = H - 1 - (v / 100) * (H - 2); i ? x.lineTo(X, Y) : x.moveTo(X, Y); });
-    x.strokeStyle = colorOf(c.dataset.id); x.lineWidth = 1.3; x.stroke();
+    pic.flashes = pic.flashes.filter((q) => now - q.t < 1200);
+    for (const q of pic.flashes) {
+      const [y0, n] = rowsOf(f, q.s); x.strokeStyle = q.col; x.globalAlpha = 1 - (now - q.t) / 1200; x.lineWidth = 2;
+      x.strokeRect(g.ox + 1, g.oy + y0 * g.k, f.w * g.k - 2, Math.max(2, n * g.k)); x.globalAlpha = 1;
+    }
   }
+  requestAnimationFrame(fx);
 }
-let focus = "";
-async function mosaic(js) {
-  const j = js.find((j) => j.status === "running") || js.find((j) => j.id === focus) || js[0];
+requestAnimationFrame(fx);
+async function stage(js) {
+  const j = js.find((j) => j.status === "running") || (focus && js.find((j) => j.id === focus)) || js[0];
   if (!j) return;
   focus = j.id;
-  const d = await getJSON("/api/jobs/" + encodeURIComponent(j.id));
-  $("mosaicName").textContent = `${d.id} ${d.name}, ${(d.counts || {}).done || 0}/${d.tasks.length}`;
-  const box = $("mosaic");
-  if (box.dataset.job !== d.id || box.children.length !== d.tasks.length) { box.innerHTML = d.tasks.map(() => "<i></i>").join(""); box.dataset.job = d.id; }
-  d.tasks.forEach((t, i) => {
-    const el = box.children[i], live = t.state === "running" || t.state === "verifying";
-    el.className = live ? "run" : t.state === "failed" ? "failed" : "";
-    el.style.background = t.nodeID && t.state !== "queued" ? colorOf(t.nodeID) : "";
-    el.title = `${t.item.id}: ${t.state}${t.node ? " on " + t.node : ""}`;
-  });
+  const d = await getJSON("/api/jobs/" + encodeURIComponent(j.id)), f = fractalSpec(d), c = d.counts || {};
+  $("jobTitle").innerHTML = `${f ? "Live picture" : "Job mosaic"}: <span style="text-transform:none;letter-spacing:0;color:var(--ink)">${esc(d.name)} ${esc(d.id)}</span><span class="right muted">${c.done || 0}/${d.tasks.length} done${c.running ? ", " + c.running + " running" : ""}</span>`;
+  $("stageEmpty").hidden = true;
+  $("pic").hidden = $("picFx").hidden = !f; $("mosaic").hidden = !!f;
+  if (f) {
+    if (!pic || pic.job !== d.id) newPic(d.id, f);
+    pic.running = d.tasks.filter((t) => t.state === "running").map((t) => ({ s: +t.item.value, col: colorOf(t.nodeID) }));
+    for (const t of d.tasks) {
+      const out = t.result && (t.result.outputs || []).find((o) => o.name.endsWith("strip.rgb"));
+      if (t.state === "done" && out && !pic.done[t.item.value]) { pic.done[t.item.value] = 1; pool.queue.push([d.id, +t.item.value, out.sha, t.nodeID]); }
+    }
+    pump();
+  } else {
+    const box = $("mosaic");
+    if (box.dataset.job !== d.id || box.children.length !== d.tasks.length) { box.innerHTML = d.tasks.map(() => "<i></i>").join(""); box.dataset.job = d.id; }
+    d.tasks.forEach((t, i) => {
+      const el = box.children[i];
+      el.className = t.state === "running" || t.state === "verifying" ? "run" : t.state === "failed" ? "failed" : "";
+      el.style.background = t.nodeID && t.state !== "queued" ? colorOf(t.nodeID) : "";
+      el.title = `${t.item.id}: ${t.state}${t.node ? " on " + t.node : ""}`;
+    });
+  }
   const used = [...new Set(d.tasks.map((t) => t.nodeID).filter(Boolean))], nameOf = (id) => (nodes.find((n) => n.id === id) || { info: { name: id } }).info.name;
   $("legend").innerHTML = used.map((id) => `<span style="--c:${colorOf(id)}">${esc(nameOf(id))}: ${d.tasks.filter((t) => t.nodeID === id && t.state === "done").length} done</span>`).join("");
+  forecast(d);
 }
-const events = [], seenNodes = {}, seenJobs = {};
+
+// ---------- progress and AI forecast ----------
+let track = { job: null, pts: [] };
+function forecast(d) {
+  if (track.job !== d.id) track = { job: d.id, pts: [] };
+  track.pts.push({ t: Date.now(), p: ((d.counts || {}).done || 0) / Math.max(1, d.total) });
+  if (track.pts.length > 400) track.pts.shift();
+  track.eta = d.status === "running" ? d.etaSec : 0; track.status = d.status; track.wall = d.wallMs;
+  drawChart();
+}
+function drawChart() {
+  const [x, w, h] = fit($("chart")), pts = track.pts, ink = css("--ink"), acc = css("--accent"), mut = css("--muted");
+  x.clearRect(0, 0, w, h);
+  x.lineWidth = 1;
+  for (const f of [0, 0.5, 1]) { const y = h - 8 - f * (h - 18); x.strokeStyle = css("--line"); x.beginPath(); x.moveTo(34, y); x.lineTo(w, y); x.stroke(); x.fillStyle = mut; x.font = "10px ui-monospace, Menlo, monospace"; x.fillText(f * 100 + "%", 0, y + 3); }
+  if (pts.length < 2) { $("fcNote").textContent = ""; return; }
+  const last = pts[pts.length - 1], t0 = pts[0].t, tEnd = Math.max(last.t + (track.eta || 0) * 1000, last.t + 1000), X = (t) => 36 + ((t - t0) / (tEnd - t0)) * (w - 44), Y = (p) => h - 8 - p * (h - 18);
+  x.beginPath(); pts.forEach((q, i) => (i ? x.lineTo(X(q.t), Y(q.p)) : x.moveTo(X(q.t), Y(q.p))));
+  x.strokeStyle = acc; x.lineWidth = 2; x.stroke();
+  x.lineTo(X(last.t), Y(0)); x.lineTo(X(t0), Y(0)); x.closePath(); x.fillStyle = acc; x.globalAlpha = 0.1; x.fill(); x.globalAlpha = 1;
+  if (track.eta) {
+    x.setLineDash([4, 4]); x.strokeStyle = ink; x.globalAlpha = 0.6; x.beginPath(); x.moveTo(X(last.t), Y(last.p)); x.lineTo(X(tEnd), Y(1)); x.stroke(); x.setLineDash([]); x.globalAlpha = 1;
+    x.fillStyle = ink; x.beginPath(); x.arc(X(tEnd) - 3, Y(1), 3.5, 0, 7); x.fill();
+    $("fcNote").textContent = `dashed: predicted, ends in ${dur(track.eta)}`;
+  } else $("fcNote").textContent = track.status === "done" ? `finished in ${dur(track.wall / 1000)}` : "";
+  x.fillStyle = acc; x.beginPath(); x.arc(X(last.t), Y(last.p), 3.5, 0, 7); x.fill();
+}
+
+// ---------- swarm intelligence ----------
+function insights(ns, js) {
+  const out = [], on = ns.filter((n) => n.state === "online"), learned = on.filter((n) => n.speed), run = js.find((j) => j.status === "running");
+  const ai = (s, c) => out.push({ s, ai: true, c }), note = (s, c) => out.push({ s, c });
+  if (learned.length > 1) {
+    const f = learned.reduce((a, b) => (b.speed > a.speed ? b : a)), s = learned.reduce((a, b) => (b.speed < a.speed ? b : a));
+    if (f !== s) ai(`Learned: <b>${esc(f.info.name)}</b> runs tasks ${(f.speed / s.speed).toFixed(1)}x faster than <b>${esc(s.info.name)}</b>.` + (f.speed >= 2 * s.speed ? ` ${esc(s.info.name)} leaves each job's last tasks to faster machines.` : ""));
+  }
+  if (run) {
+    const c = run.counts || {}, done = c.done || 0, left = run.total - done - (c.failed || 0);
+    if (run.etaSec) ai(`Forecast: <b>${esc(run.name)}</b> ends in about <b>${dur(run.etaSec)}</b>.`);
+    if (done && left > 0 && learned.length) {
+      const best = learned.reduce((a, b) => (b.speed * offered(b) > a.speed * offered(a) ? b : a)), avg = run.cpuMs / done / 1000, busy = Math.max(1, c.running || 1);
+      const now = (left * avg) / busy, more = (left * avg) / (busy + offered(best));
+      if (now - more > 5) ai(`What if: one more machine like <b>${esc(best.info.name)}</b> would finish it ${dur(now - more)} sooner.`);
+    }
+    for (const s of (run.slow || []).slice(0, 2)) ai(`Straggler: item ${esc(s.item)} on <b>${esc(s.node)}</b> has run ${dur(s.sec)}, ${s.times.toFixed(1)}x the usual. That machine may be hot or busy.`, css("--warn"));
+  }
+  for (const n of on) if ((n.info.ownerPct || 0) >= 20) ai(`Owner first: <b>${esc(n.info.name)}</b>'s owner uses ${n.info.ownerPct}% of its CPU, so it gets ${slots(n)} of ${offered(n)} cores.`, css("--warn"));
+  const last = js.find((j) => j.status === "done" && j.cpuMs > 0);
+  if (last && last.wallMs > 0) note(`<b>${esc(last.name)}</b> did ${dur(last.cpuMs / 1000)} of work in ${dur(Math.max(1, last.wallMs / 1000))}: <b>${(last.cpuMs / last.wallMs).toFixed(1)}x</b> faster than one core.`);
+  const idle = on.reduce((a, n) => a + Math.max(0, slots(n) - n.running), 0);
+  if (on.length) note(idle ? `${idle} cores are free: the swarm can take more work.` : `Every offered core is busy: new tasks wait for the next free one.`);
+  for (const n of ns) {
+    if (n.state === "offline") note(`<b>${esc(n.info.name)}</b> is offline. Its unfinished tasks go to other machines.`, css("--bad"));
+    else if (n.state === "paused") note(`<b>${esc(n.info.name)}</b> is paused.`, css("--warn"));
+    if (n.strikes) note(`<b>${esc(n.info.name)}</b> returned results others disagreed with (${n.strikes} strikes).`, css("--bad"));
+  }
+  return [...notes.map((s) => ({ s, ai: true })), ...out].slice(0, 7).map((o) => `<li class="${o.ai ? "ai" : ""}" ${o.c ? `style="--c:${o.c}"` : ""}>${o.s}</li>`).join("") || '<li class="muted">Run a demo to see what the swarm learns.</li>';
+}
+
+// ---------- events ----------
+const events = [], seenNodes = {}, seenJobs = {}, cpuHist = {};
 let shown = null;
-function event(msg) { events.unshift({ t: new Date(), msg }); events.length = Math.min(events.length, 9); }
+function event(msg) { events.unshift({ t: new Date(), msg }); events.length = Math.min(events.length, 12); }
 function watch(ns, js, first) {
   for (const n of ns) {
-    const o = seenNodes[n.id], own = n.info.ownerPct || 0, busy = o && o.busy ? own >= 15 : own >= 30; // hysteresis: no flapping
+    const o = seenNodes[n.id], own = n.info.ownerPct || 0, busy = o && o.busy ? own >= 15 : own >= 30;
     if (!first) {
-      if (!o) event(`<b>${esc(n.info.name)}</b> joined the swarm with ${n.info.cores} cores.`);
-      else if (o.state !== n.state) event(`<b>${esc(n.info.name)}</b> is ${esc(n.state)}${n.state === "offline" ? ": its tasks will move to the others" : ""}.`);
-      else if (o.busy !== busy) event(busy ? `<b>${esc(n.info.name)}</b>: its owner needs the CPU (${n.info.ownerPct}%). The swarm gives it ${slots(n)} cores now.` : `<b>${esc(n.info.name)}</b>: its owner is done. The swarm uses it fully again.`);
+      if (!o) event(`<b>${esc(n.info.name)}</b> joined with ${n.info.cores} cores.`);
+      else if (o.state !== n.state) event(`<b>${esc(n.info.name)}</b> is ${esc(n.state)}${n.state === "offline" ? ": its tasks move to the others" : ""}.`);
+      else if (o.busy !== busy) event(busy ? `<b>${esc(n.info.name)}</b>: owner needs the CPU. Work moves elsewhere.` : `<b>${esc(n.info.name)}</b>: owner is done. Back to full speed.`);
     }
     seenNodes[n.id] = { state: n.state, busy };
     (cpuHist[n.id] = cpuHist[n.id] || []).push(n.state === "online" ? Math.max(0, n.info.cpuPct || 0) : 0);
-    if (cpuHist[n.id].length > 40) cpuHist[n.id].shift();
+    if (cpuHist[n.id].length > 60) cpuHist[n.id].shift();
   }
   for (const j of js) {
     const o = seenJobs[j.id];
     if (!first) {
       if (!o) event(`Job <b>${esc(j.name)}</b> started: ${j.total} tasks.`);
-      else if (o !== j.status && j.status === "done") event(`Job <b>${esc(j.name)}</b> finished in ${dur(Math.max(1, Math.round(j.wallMs / 1000)))}${j.cpuMs ? `, ${(j.cpuMs / j.wallMs).toFixed(1)}x faster than one core` : ""}.`);
+      else if (o !== j.status && j.status === "done") { event(`Job <b>${esc(j.name)}</b> done in ${dur(Math.max(1, j.wallMs / 1000))}${j.cpuMs ? `, ${(j.cpuMs / j.wallMs).toFixed(1)}x one core` : ""}.`); flash("kSpeed"); }
     }
     seenJobs[j.id] = j.status;
   }
-  if (events.length && events[0] !== shown) shown = events[0], $("events").innerHTML = events.map((e) => `<li><time>${e.t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</time><span>${e.msg}</span></li>`).join("");
+  if (events.length && events[0] !== shown) { shown = events[0]; $("events").innerHTML = events.map((e) => `<li><time>${e.t.toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" })}</time><span>${e.msg}</span></li>`).join(""); }
 }
-$("present").onclick = () => {
-  const on = document.body.classList.toggle("present");
-  if (on && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
-  if (!on && document.fullscreenElement) document.exitFullscreen();
-  $("present").textContent = on ? "Exit" : "Present";
-  setTimeout(() => { layout(); drawChart(); }, 300);
-};
-document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && document.body.classList.contains("present")) $("present").click(); });
-let watched = false;
+function flash(id) { const k = $(id).parentElement; k.classList.remove("flash"); void k.offsetWidth; k.classList.add("flash"); }
 
-async function refresh() {
+// ---------- machine dock ----------
+function dock(ns) {
+  const box = $("dock"), ids = ns.map((n) => n.id).join();
+  if (box.dataset.ids !== ids) {
+    box.dataset.ids = ids;
+    box.innerHTML = ns.map((n) => `<div class="mcard" data-card="${esc(n.id)}" style="--c:${colorOf(n.id)}"><div class="top"><b></b><span class="muted"></span><span class="grow"></span><span class="badge"></span></div><canvas></canvas><div class="row"><span class="num t"></span><span class="num muted s"></span>${isAdmin() ? `<button data-node="${esc(n.id)}"></button>` : ""}</div></div>`).join("") || '<p class="muted">No machines yet.</p>';
+  }
+  for (const n of ns) {
+    const c = box.querySelector(`[data-card="${CSS.escape(n.id)}"]`); if (!c) continue;
+    const on = n.state === "online", own = n.info.ownerPct || 0, col = colorOf(n.id);
+    c.querySelector("b").textContent = n.info.name + (n.id === "local" ? " (hub)" : "");
+    c.querySelector(".top .muted").textContent = `${n.info.os}, ${n.info.cores} cores${(n.info.gpus || []).length ? ", GPU" : ""}`;
+    const bd = c.querySelector(".badge"); bd.textContent = !on ? n.state : own >= 20 ? "owner busy" : n.info.onBattery ? "battery" : n.running ? "working" : "idle"; bd.className = "badge" + (!on ? " off" : own >= 20 || n.info.onBattery ? " warn" : "");
+    c.querySelector(".t").textContent = `CPU ${on ? Math.max(0, n.info.cpuPct || 0) : 0}%  ${n.running}/${slots(n)} tasks`;
+    c.querySelector(".s").textContent = `${n.done} done${n.speed ? ", " + n.speed.toFixed(1) + "x" : ""}`;
+    const b = c.querySelector("button"); if (b) { b.dataset.act = n.state === "paused" ? "resume" : "pause"; b.textContent = n.state === "paused" ? "Resume" : "Pause"; }
+    const [x, w, h] = fit(c.querySelector("canvas")), hs = cpuHist[n.id] || [];
+    x.clearRect(0, 0, w, h);
+    if (hs.length > 1) {
+      const X = (i) => w - (hs.length - 1 - i) * (w / 59), Y = (v) => h - 2 - (v / 100) * (h - 4);
+      x.beginPath(); hs.forEach((v, i) => (i ? x.lineTo(X(i), Y(v)) : x.moveTo(X(i), Y(v)))); x.strokeStyle = col; x.lineWidth = 1.6; x.stroke();
+      x.lineTo(w, h); x.lineTo(X(0), h); x.closePath(); const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, col + "55"); g.addColorStop(1, col + "00"); x.fillStyle = g; x.fill();
+    }
+  }
+}
+
+// ---------- drawers ----------
+function machines(list) {
+  let h = "<table><tr><th>Machine</th><th>State</th><th>System</th><th>CPU</th><th>Memory free</th><th>GPU</th><th>Tools</th><th>Tasks</th><th>Speed</th></tr>";
+  for (const n of list) {
+    const i = n.info, tools = Object.keys(i.tools || {}).filter((t) => t !== "gpu" && t !== "nvidia-smi");
+    h += `<tr><td><b>${esc(i.name)}</b><div class="muted">seen ${ago(n.lastSeen)}</div></td><td class="${esc(n.state)}">${esc(n.state)}</td><td>${esc(i.os)}/${esc(i.arch)}</td><td class="num">${i.cores} cores, ${i.cpuShare}%<div class="muted">in use ${Math.max(0, i.cpuPct || 0)}%</div></td>
+      <td class="num">${gb(i.freeMemMB)} / ${gb(i.memMB)}</td><td>${(i.gpus || []).map((g) => esc(g.name)).join("<br>") || '<span class="muted">none</span>'}</td>
+      <td>${tools.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</td><td class="num">${n.running} running<div class="muted">${n.done} done</div></td><td class="num">${n.speed ? n.speed.toFixed(2) + "x" : '<span class="muted">learning</span>'}</td></tr>`;
+  }
+  return h + "</table>";
+}
+function sessions(list) {
+  const open = list.filter((s) => s.state !== "ended");
+  if (!open.length) return '<p class="muted">None. Open one from any machine with <code>swarm open chrome</code>.</p>';
+  let h = "<table><tr><th>App</th><th>Runs on</th><th>Shown on</th><th>State</th><th>Opened</th><th></th></tr>";
+  for (const s of open) h += `<tr><td><b>${esc(s.app)}</b></td><td>${esc(s.node)}</td><td>${esc(s.by || "hub")}</td><td class="${esc(s.state)}">${esc(s.state)}</td><td>${ago(s.created)}</td><td><button data-sclose="${esc(s.id)}">Close</button></td></tr>`;
+  return h + "</table>";
+}
+function jobs(list) {
+  if (!list.length) return '<p class="muted">No jobs yet.</p>';
+  let h = "<table><tr><th>Job</th><th>Status</th><th>Progress</th><th>Finish</th><th>Speedup</th><th>Started</th><th></th></tr>";
+  for (const j of list.slice(0, 30)) {
+    const c = j.counts || {}, done = c.done || 0, failed = c.failed || 0, t = j.total || 1;
+    const btn = j.status === "running" ? `<button data-cancel="${esc(j.id)}">Cancel</button>` : `<button data-zip="${esc(j.id)}">Download</button>`;
+    h += `<tr><td><a href="#" data-job="${esc(j.id)}">${esc(j.id)}</a> <b>${esc(j.name)}</b></td><td class="${esc(j.status)}">${esc(j.status)}</td>
+      <td><span class="num">${done}/${j.total}</span>${failed ? ` <span class="failed">${failed} failed</span>` : ""}<div class="bar"><span style="width:${(100 * done) / t}%"></span></div></td>
+      <td class="num">${j.status === "running" && j.etaSec ? "~" + dur(j.etaSec) : "-"}</td><td class="num">${j.cpuMs && j.wallMs ? (j.cpuMs / j.wallMs).toFixed(1) + "x" : "-"}</td><td>${ago(j.created)}</td><td>${btn}</td></tr>`;
+  }
+  return h + "</table>";
+}
+async function detail(id) {
+  const j = await getJSON("/api/jobs/" + encodeURIComponent(id));
+  let h = `<h3 style="margin-top:22px">${esc(j.id)} ${esc(j.name)}</h3><pre>${esc(j.spec.argv.join(" "))}</pre><table><tr><th>Item</th><th>State</th><th>Machine</th><th>Time</th><th>Tries</th><th>Last message</th></tr>`;
+  for (const t of j.tasks) {
+    const last = (t.tries || [])[t.tries ? t.tries.length - 1 : 0];
+    h += `<tr><td>${esc(t.item.id)}</td><td class="${esc(t.state)}">${esc(t.state)}</td><td>${esc(t.node)}</td><td class="num">${t.result ? (t.result.elapsedMs / 1000).toFixed(1) + " s" : ""}</td><td>${(t.tries || []).length}</td><td>${last && t.state !== "done" ? "<pre>" + esc((last.error || "") + "\n" + (last.log || "").slice(-600)) + "</pre>" : ""}</td></tr>`;
+  }
+  $("detail").innerHTML = h + "</table>";
+}
+
+// ---------- demos ----------
+const items = (n, f) => Array.from({ length: n }, (_, i) => ({ id: String(i), value: String(f(i)) }));
+const demos = {
+  fractal: { name: "4K picture", argv: ["{swarm}", "compute", "fractal", "{item}", "120", "3840", "2160", "20000", "16", "{out}"], items: items(120, (i) => i) },
+  burst: { name: "burst", argv: ["python3", "-c", "import sys,time;time.sleep(0.8+int(sys.argv[1])%7*0.3)", "{item}"], needs: { tools: ["python3"] }, items: items(200, (i) => i) },
+  heavy: { name: "primes", argv: ["python3", "-c", "import sys;n=int(sys.argv[1]);print(sum(1 for k in range(2,n) if all(k%d for d in range(2,int(k**.5)+1))))", "{item}"], needs: { tools: ["python3"] }, items: items(48, (i) => 600000 + i * 15000) },
+};
+async function runDemo(kind) {
+  open(null);
+  if (kind === "owner") return open("ownerBox");
+  if (kind === "failover") {
+    const busy = nodes.filter((n) => n.state === "online" && n.running > 0).sort((a, b) => b.running - a.running)[0];
+    if (!busy) return toast("Start a demo first, then run the drill while tasks are running.");
+    await api("POST", `/api/nodes/${encodeURIComponent(busy.id)}/pause`);
+    notes = [`Drill: <b>${esc(busy.info.name)}</b> was taken out with ${busy.running} tasks running. It finishes those; new work goes to the others.`];
+    toast(`${busy.info.name} is out for 15 seconds`);
+    setTimeout(async () => { await api("POST", `/api/nodes/${encodeURIComponent(busy.id)}/resume`).catch(() => {}); notes = [`Drill over: <b>${esc(busy.info.name)}</b> is back.`]; refresh(); }, 15000);
+  } else {
+    const r = await (await api("POST", "/api/jobs", demos[kind])).json();
+    focus = r.id; toast(`Started ${demos[kind].name}. Watch the swarm.`);
+  }
+  refresh();
+}
+
+document.addEventListener("click", async (e) => {
+  const t = e.target.closest("button, a"); if (!t) return;
+  const d = t.dataset;
   try {
-    const [ns, js, ss] = await Promise.all([getJSON("/api/nodes"), getJSON("/api/jobs"), getJSON("/api/sessions")]);
+    if ("close" in d) open(null);
+    if (d.demo) await runDemo(d.demo);
+    if (d.node) { await api("POST", `/api/nodes/${encodeURIComponent(d.node)}/${d.act}`); refresh(); }
+    if (d.cancel && confirm("Stop job " + d.cancel + "?")) { await api("POST", `/api/jobs/${encodeURIComponent(d.cancel)}/cancel`); refresh(); }
+    if (d.sclose) { await api("DELETE", "/api/sessions/" + encodeURIComponent(d.sclose)); refresh(); }
+    if (d.job) { e.preventDefault(); detail(d.job); }
+    if (d.zip) {
+      const b = await (await api("GET", `/api/jobs/${encodeURIComponent(d.zip)}/zip`)).blob();
+      const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = d.zip + ".zip"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }
+  } catch (err) { toast(err.message); }
+});
+
+// ---------- refresh ----------
+let samples = [], watched = false, busyRefresh = false;
+async function refresh() {
+  if (busyRefresh) return;
+  busyRefresh = true;
+  try {
+    const [ns, js] = await Promise.all([getJSON("/api/nodes"), getJSON("/api/jobs")]);
     ns.sort((a, b) => (a.id === "local" ? -1 : b.id === "local" ? 1 : a.info.name.localeCompare(b.info.name)));
     const seen = {};
     for (const n of ns) { seen[n.info.name] = (seen[n.info.name] || 0) + 1; if (seen[n.info.name] > 1) n.info.name += " #" + seen[n.info.name]; }
@@ -461,28 +608,27 @@ async function refresh() {
     }
     nodes = ns;
     if (changed) layout();
-    const on = ns.filter((n) => n.state === "online"), now = Date.now(), total = ns.reduce((a, n) => a + n.done, 0);
-    const last = samples[samples.length - 1];
+    watch(ns, js, !watched); watched = true;
+    const on = ns.filter((n) => n.state === "online"), now = Date.now(), total = ns.reduce((a, n) => a + n.done, 0), last = samples[samples.length - 1];
     samples.push({ t: now, done: total, rate: last ? Math.max(0, ((total - last.done) * 60000) / Math.max(1, now - last.t)) : 0 });
     if (samples.length > 200) samples.shift();
     const recent = samples.slice(-4), rate = recent.reduce((a, s) => a + s.rate, 0) / recent.length;
-    $("sMachines").textContent = on.length;
-    $("sCores").textContent = on.reduce((a, n) => a + n.info.cores, 0);
-    $("sGpus").textContent = on.reduce((a, n) => a + (n.info.gpus || []).length, 0);
-    $("sRate").textContent = Math.round(rate);
-    const sp = js.find((j) => j.cpuMs > 0 && j.wallMs > 0);
-    $("sSpeed").textContent = sp ? (sp.cpuMs / sp.wallMs).toFixed(1) + "x" : "-";
+    $("kMachines").textContent = on.length;
+    $("kCores").textContent = on.reduce((a, n) => a + n.info.cores, 0);
+    $("kRate").textContent = Math.round(rate);
+    const run = js.find((j) => j.status === "running"), sp = run && run.cpuMs ? run : js.find((j) => j.cpuMs > 0 && j.wallMs > 0);
+    $("kSpeed").textContent = sp ? (sp.cpuMs / sp.wallMs).toFixed(1) + "x" : "-";
+    $("kEta").textContent = run ? (run.etaSec ? dur(run.etaSec) : "learning") : "-";
+    $("kWork").textContent = dur(js.reduce((a, j) => a + j.cpuMs, 0) / 1000);
     $("sum").textContent = `${on.length} of ${ns.length} online, ${gb(on.reduce((a, n) => a + n.info.freeMemMB, 0))} free memory`;
-    watch(ns, js, !watched); watched = true;
-    $("load").innerHTML = ns.map((n) => { const u = n.state === "online" ? Math.min(1, n.running / Math.max(1, offered(n))) : 0; return `<div title="bar: tasks running of cores offered; line: CPU use"><span>${esc(n.info.name)}</span><span class="meter"><i style="width:${u * 100}%;background:${colorOf(n.id)}"></i></span><canvas data-id="${esc(n.id)}"></canvas><span class="num muted">${n.state === "online" ? Math.max(0, n.info.cpuPct || 0) + "%" : "off"}</span></div>`; }).join("") || '<p class="empty">No machines.</p>';
-    sparks();
-    mosaic(js).catch(() => {});
+    $("mapNote").textContent = on.length ? "inner ring: tasks, outer ring: real CPU" : "";
     $("insights").innerHTML = insights(ns, js);
-    $("machines").innerHTML = machines(ns);
-    $("sessions").innerHTML = sessions(ss);
-    $("jobs").innerHTML = jobs(js);
-    drawChart();
+    dock(ns);
+    await stage(js);
+    if (!$("jobsDrawer").hidden) $("jobs").innerHTML = jobs(js);
+    if (!$("machinesDrawer").hidden) { $("machines").innerHTML = machines(ns); $("sessions").innerHTML = sessions(await getJSON("/api/sessions")); }
   } catch (e) { if (e.message !== "unauthorized") $("sum").textContent = "hub not reachable: " + e.message; }
+  finally { busyRefresh = false; }
 }
 
 let local = false;

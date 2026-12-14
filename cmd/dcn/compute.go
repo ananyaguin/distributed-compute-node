@@ -60,7 +60,8 @@ func (f fractal) color(k int) (float64, float64, float64) {
 	if k == f.Iter {
 		return 12, 12, 16
 	}
-	t := math.Pow(float64(k)/float64(f.Iter), 0.42) // spread the colours over the few iterations most points need
+	t := math.Log(float64(k+1)) / math.Log(float64(f.Iter+1)) // log scale: most points escape after a few hundred of the many iterations
+	t = math.Min(1, math.Max(0, (t-0.32)/0.5))                // and stretch that band over the whole palette
 	lerp := func(a, b [3]float64, u float64) (float64, float64, float64) {
 		return a[0] + (b[0]-a[0])*u, a[1] + (b[1]-a[1])*u, a[2] + (b[2]-a[2])*u
 	}
