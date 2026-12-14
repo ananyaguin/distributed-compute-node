@@ -118,6 +118,8 @@
   .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(640px, 92vw); background: var(--bg); border-left: 1px solid var(--line); z-index: 6; padding: 18px 20px; overflow: auto; animation: in .25s ease-out; }
   .shade { position: fixed; inset: 0; background: rgba(0, 0, 0, .35); z-index: 5; }
   @keyframes in { from { transform: translateX(40px); opacity: 0; } }
+  .busy { margin-top: 4px; color: var(--warn); font-weight: 500; animation: in .3s ease-out; }
+  .busy a { color: var(--accent); cursor: pointer; }
   .topbar button.quiet { font-size: 12px; padding: 5px 10px; color: var(--muted); }
   @media (max-width: 1000px), (max-height: 600px) { body.one { height: auto; overflow: auto; display: block; } body.one .wide { grid-template-rows: auto; } body.one #flow { height: 320px; } body.one #hist { height: 90px; } }
 </style>
@@ -146,7 +148,8 @@
 <div class="wide" id="member" hidden>
   <section class="topbar">
     <span class="dot" id="dot"></span>
-    <div class="grow"><div class="status" id="status"></div><div class="muted" id="where"></div></div>
+    <div class="grow"><div class="status" id="status"></div><div class="muted" id="where"></div><div class="busy" id="busy" hidden></div></div>
+    <button class="primary" id="sendBtn">Send work</button>
     <label><input type="checkbox" id="battery"> Keep working on battery</label>
     <button id="pause"></button>
     <button class="quiet" id="logBtn">Activity</button>
@@ -227,6 +230,9 @@ $("start").onclick = async () => { $("start").disabled = true; await act("/local
 $("join").onclick = async () => { $("join").disabled = true; await act("/local/join", { code: $("code").value }); $("join").disabled = false; };
 $("pause").onclick = () => act("/local/pause", { paused: !st.paused });
 $("battery").onchange = () => act("/local/battery", { on: $("battery").checked });
+const swarmFetch = (p, i) => fetch(p, { ...i, headers: { ...(i.headers || {}), "X-DCN": "1", ...(st.token ? { Authorization: "Bearer " + st.token } : {}) } }); // for the Send to swarm dialog
+$("sendBtn").onclick = () => swarmSend.open();
+document.addEventListener("click", (e) => { if (e.target.id === "busySend") swarmSend.open(); });
 const drawer = (on) => { $("log").hidden = $("shade").hidden = !on; };
 $("logBtn").onclick = () => drawer(true);
 $("logClose").onclick = $("shade").onclick = () => drawer(false);
@@ -252,7 +258,7 @@ function gauge(c, v, big, label) {
 }
 const ease = {}; // smoothed gauge values
 const smooth = (k, v) => (ease[k] = ease[k] == null ? v : ease[k] + (v - ease[k]) * 0.35);
-let L = null, prevKeys = new Set(), prevPeers = {}, me = "", meID = "";
+let busy = false, L = null, prevKeys = new Set(), prevPeers = {}, me = "", meID = "";
 function live(l, name) {
   me = name; meID = l.me;
   const cpu = smooth("cpu", l.cpu), used = l.memMB ? 1 - l.freeMB / l.memMB : 0;
@@ -262,6 +268,11 @@ function live(l, name) {
   const swarm = Math.max(0, cpu - l.owner);
   $("sOwner").textContent = "Your programs " + l.owner + "%"; $("sSwarm").textContent = "Swarm tasks " + Math.round(swarm) + "%";
   $("bOwner").style.width = l.owner + "%"; $("bSwarm").style.width = swarm + "%";
+  busy = busy ? l.owner >= 15 : l.owner >= 30;
+  const free = l.swarm.filter((p) => p.id !== l.me && p.state === "online" && p.slots > p.running).sort((a, b) => b.slots - b.running - (a.slots - a.running))[0];
+  $("busy").hidden = !(busy && free);
+  $("where").hidden = !$("busy").hidden;
+  if (busy && free) $("busy").innerHTML = `You are using ${l.owner}% of this computer. ${esc(free.name)} has ${free.slots - free.running} free cores: <a id="busySend">send heavy work to the swarm</a> and it runs there, not here.`;
   $("ownerNote").textContent = l.owner >= 20
     ? `You are using this computer, so the swarm takes only ${l.slots} of its ${l.cores} cores now. The rest of the work goes to the other computers.`
     : `You come first: when your own programs need the CPU, the swarm moves new work to the other computers.`;

@@ -112,3 +112,26 @@ func TestAppPauseIsRemembered(t *testing.T) {
 		t.Fatal("battery rule wrong")
 	}
 }
+
+func TestMemberWindowReachesTheHubWithItsToken(t *testing.T) {
+	var got []string
+	hub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Method+" "+r.URL.Path+" "+r.Header.Get("Authorization"))
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"id":"j1"}`))
+	}))
+	defer hub.Close()
+	d, srv := appServer(t)
+	d.mu.Lock()
+	d.role, d.live = "node", newLive(access{URLs: []string{hub.URL}, Token: "n.abc.mac"})
+	d.mu.Unlock()
+	if code, _ := call(t, srv, "POST", "/api/jobs", `{}`, nil); code != 403 {
+		t.Fatalf("without our header: %d", code) // another site must not run work on the swarm
+	}
+	if code, v := call(t, srv, "POST", "/api/jobs", `{}`, ours); code != 200 || v["id"] != "j1" {
+		t.Fatalf("submit: %d %v", code, v)
+	}
+	if len(got) != 1 || got[0] != "POST /api/jobs Bearer n.abc.mac" {
+		t.Fatalf("hub saw %q", got)
+	}
+}

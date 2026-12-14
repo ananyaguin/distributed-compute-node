@@ -322,6 +322,17 @@ func (d *desktop) handler(hosts []string) http.Handler {
 			web.App().ServeHTTP(w, r)
 			return
 		}
+		d.mu.Lock()
+		live := d.live
+		d.mu.Unlock()
+		if live != nil && strings.HasPrefix(r.URL.Path, "/api/") {
+			if r.Header.Get("X-DCN") != "1" { // only this window: other sites cannot send it
+				writeError(w, 403, errors.New("missing X-DCN header"))
+				return
+			}
+			live.peers.c.Proxy().ServeHTTP(w, r) // a member's window sends work as this machine
+			return
+		}
 		http.NotFound(w, r)
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

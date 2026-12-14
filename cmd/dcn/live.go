@@ -53,6 +53,7 @@ type peer struct {
 	Name    string `json:"name"`
 	State   string `json:"state"`
 	CPU     int    `json:"cpu"`
+	Owner   int    `json:"owner"` // the owner's share of the CPU, as the hub sees it
 	Running int    `json:"running"`
 	Slots   int    `json:"slots"`
 	Done    int    `json:"done"`
@@ -105,8 +106,14 @@ func (l *liveNode) view() *liveView {
 	swarm := l.peers.get()
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	v := &liveView{CPU: max(0, l.info.CPUPct), Owner: l.info.OwnerPct, MemMB: l.info.MemMB, FreeMB: l.info.FreeMemMB, Cores: l.info.Cores,
-		Slots: hub.Slots(l.info), Done: l.done, Failed: l.failed, BusySec: l.busyMs / 1000, History: slices.Clone(l.history), Running: []liveTask{}, Swarm: swarm, Me: l.id}
+	info := l.info // read before the worker works out the owner's share: take that from the hub
+	for _, p := range swarm {
+		if p.ID == l.id {
+			info.OwnerPct = p.Owner
+		}
+	}
+	v := &liveView{CPU: max(0, info.CPUPct), Owner: info.OwnerPct, MemMB: info.MemMB, FreeMB: info.FreeMemMB, Cores: info.Cores,
+		Slots: hub.Slots(info), Done: l.done, Failed: l.failed, BusySec: l.busyMs / 1000, History: slices.Clone(l.history), Running: []liveTask{}, Swarm: swarm, Me: l.id}
 	if len(l.info.GPUs) > 0 {
 		v.GPU = l.info.GPUs[0].Name
 	}
@@ -138,7 +145,7 @@ func (p *peerCache) get() []peer {
 	}
 	p.list = p.list[:0]
 	for _, n := range ns {
-		p.list = append(p.list, peer{ID: n.ID, Name: n.Info.Name, State: n.State, CPU: max(0, n.Info.CPUPct), Running: n.Running, Slots: hub.Slots(n.Info), Done: n.Done})
+		p.list = append(p.list, peer{ID: n.ID, Name: n.Info.Name, State: n.State, CPU: max(0, n.Info.CPUPct), Owner: n.Info.OwnerPct, Running: n.Running, Slots: hub.Slots(n.Info), Done: n.Done})
 	}
 	return slices.Clone(p.list)
 }

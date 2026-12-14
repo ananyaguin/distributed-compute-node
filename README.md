@@ -167,6 +167,22 @@ else in this README uses the `swarm` command, which the Linux and Windows instal
 (Windows: `%LOCALAPPDATA%\Programs\SWARM AI\swarm.exe`; macOS: `"/Applications/SWARM AI.app/Contents/MacOS/swarm-arm64"`, or `swarm-x86_64` on Intel).
 Without the app, `swarm up` runs a group and `swarm join <code>` joins one from a terminal.
 
+## Send work from the window
+
+Click **Send work** (or drop files anywhere on either window), and SWARM AI suggests a task for
+them: convert videos to MP4, resize photos, read text from scans, render a Blender animation, or
+run your own Python script once per data file. It shows which machines have the tool it needs,
+cuts the work into one task per file, and runs them on every free machine at once, with a live
+split per machine and a **Download results** button at the end. Members can send work too, from
+their own window.
+
+When you use your computer heavily, its window says so and names a machine with free cores:
+"You are using 85% of this computer. PC-0118 has 6 free cores: send heavy work to the swarm and it
+runs there, not here." The dashboard says the same in its intelligence panel. SWARM AI does not move
+programs that are already running: a running program's memory, files and windows live on its own
+computer. It shares the work you send it, and keeps that work away from any computer whose owner is
+busy.
+
 ## Run work
 
 ```bash

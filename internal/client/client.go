@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httputil"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -51,6 +52,19 @@ func (c *Client) URL() string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.urls[c.cur]
+}
+
+// Proxy forwards a request to the hub with this machine's token, for the app's own window.
+func (c *Client) Proxy() http.Handler {
+	return &httputil.ReverseProxy{Transport: c.hc.Transport, Rewrite: func(r *httputil.ProxyRequest) {
+		u, err := url.Parse(c.URL())
+		if err != nil {
+			return
+		}
+		r.SetURL(u)
+		r.Out.Header.Del("Cookie")
+		r.Out.Header.Set("Authorization", "Bearer "+c.token)
+	}}
 }
 
 // APIError is an error the hub answered with.

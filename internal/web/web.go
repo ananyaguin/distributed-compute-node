@@ -3,6 +3,7 @@
 package web
 
 import (
+	"bytes"
 	_ "embed"
 	"net/http"
 
@@ -14,8 +15,16 @@ var (
 	page []byte
 	//go:embed app.html
 	appPage []byte
-	icon    = appicon.PNG(64)
+	//go:embed send.html
+	send []byte // the Send to swarm dialog, in both pages
+	icon = appicon.PNG(64)
 )
+
+func init() {
+	end := []byte("</body>")
+	page = bytes.Replace(page, end, append(append([]byte{}, send...), end...), 1)
+	appPage = bytes.Replace(appPage, end, append(append([]byte{}, send...), end...), 1)
+}
 
 func serve(b []byte) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

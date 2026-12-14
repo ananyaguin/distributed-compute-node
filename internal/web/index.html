@@ -120,7 +120,8 @@
     <span class="mark">SWARM<i>.</i>AI</span>
     <span class="muted" id="sum"></span>
     <span class="grow"></span>
-    <button class="primary" id="demoBtn">Run a demo</button>
+    <button class="primary" id="sendBtn">Send work</button>
+    <button id="demoBtn">Run a demo</button>
     <button id="invite">Add a machine</button>
     <button id="jobsBtn">Jobs</button>
     <button id="machinesBtn">Machines</button>
@@ -204,6 +205,8 @@ async function api(method, path, body) {
   return r;
 }
 const getJSON = async (p) => (await api("GET", p)).json();
+const swarmFetch = (p, i) => fetch(p, { ...i, headers: { ...(i.headers || {}), Authorization: "Bearer " + token } }); // for the Send to swarm dialog
+function onSwarmJob(id) { focus = id; refresh(); }
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const gb = (mb) => (mb / 1024).toFixed(1) + " GB";
 const ago = (t) => { const s = Math.round((Date.now() - new Date(t)) / 1000); return s < 60 ? s + "s ago" : s < 3600 ? Math.round(s / 60) + " min ago" : Math.round(s / 3600) + " h ago"; };
@@ -225,6 +228,7 @@ $("shade").onclick = () => open(null);
 addEventListener("keydown", (e) => { if (e.key === "Escape") open(null); });
 $("demoBtn").onclick = () => { const r = $("demoBtn").getBoundingClientRect(), mm = $("demoMenu"); mm.style.top = r.bottom + 6 + "px"; mm.style.left = Math.max(8, Math.min(innerWidth - 390, r.left)) + "px"; open("demoMenu"); };
 $("jobsBtn").onclick = () => open("jobsDrawer");
+$("sendBtn").onclick = () => { open(null); swarmSend.open(); };
 $("machinesBtn").onclick = () => open("machinesDrawer");
 $("invite").onclick = async () => {
   try { const r = await (await api("POST", "/api/invite", { minutes: 60 })).json(); $("inviteCode").textContent = r.code; open("inviteBox"); }
@@ -442,17 +446,20 @@ function insights(ns, js) {
     }
     for (const s of (run.slow || []).slice(0, 2)) ai(`Straggler: item ${esc(s.item)} on <b>${esc(s.node)}</b> has run ${dur(s.sec)}, ${s.times.toFixed(1)}x the usual. That machine may be hot or busy.`, css("--warn"));
   }
-  for (const n of on) if ((n.info.ownerPct || 0) >= 20) ai(`Owner first: <b>${esc(n.info.name)}</b>'s owner uses ${n.info.ownerPct}% of its CPU, so it gets ${slots(n)} of ${offered(n)} cores.`, css("--warn"));
+  for (const n of on) if ((n.info.ownerPct || 0) >= 20) {
+    const free = on.filter((m) => m !== n && slots(m) > m.running).sort((a, b) => slots(b) - b.running - (slots(a) - a.running))[0];
+    ai(`Owner first: <b>${esc(n.info.name)}</b>'s owner uses ${n.info.ownerPct}% of its CPU, so it gets ${slots(n)} of ${offered(n)} cores.` + (free ? ` <b>${esc(free.info.name)}</b> has ${slots(free) - free.running} free cores: send heavy work to the swarm and it runs there.` : ""), css("--warn"));
+  }
   const last = js.find((j) => j.status === "done" && j.cpuMs > 0);
   if (last && last.wallMs > 0) note(`<b>${esc(last.name)}</b> did ${dur(last.cpuMs / 1000)} of work in ${dur(Math.max(1, last.wallMs / 1000))}: <b>${(last.cpuMs / last.wallMs).toFixed(1)}x</b> faster than one core.`);
   const idle = on.reduce((a, n) => a + Math.max(0, slots(n) - n.running), 0);
-  if (on.length) note(idle ? `${idle} cores are free: the swarm can take more work.` : `Every offered core is busy: new tasks wait for the next free one.`);
+  if (on.length) note(idle ? `${idle} cores are free: drop files on this window to send work to them.` : `Every offered core is busy: new tasks wait for the next free one.`);
   for (const n of ns) {
     if (n.state === "offline") note(`<b>${esc(n.info.name)}</b> is offline. Its unfinished tasks go to other machines.`, css("--bad"));
     else if (n.state === "paused") note(`<b>${esc(n.info.name)}</b> is paused.`, css("--warn"));
     if (n.strikes) note(`<b>${esc(n.info.name)}</b> returned results others disagreed with (${n.strikes} strikes).`, css("--bad"));
   }
-  return [...notes.map((s) => ({ s, ai: true })), ...out].slice(0, 7).map((o) => `<li class="${o.ai ? "ai" : ""}" ${o.c ? `style="--c:${o.c}"` : ""}>${o.s}</li>`).join("") || '<li class="muted">Run a demo to see what the swarm learns.</li>';
+  return [...notes.map((s) => ({ s, ai: true })), ...out].slice(0, 6).map((o) => `<li class="${o.ai ? "ai" : ""}" ${o.c ? `style="--c:${o.c}"` : ""}>${o.s}</li>`).join("") || '<li class="muted">Run a demo to see what the swarm learns.</li>';
 }
 
 // ---------- events ----------

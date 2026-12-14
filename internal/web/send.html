@@ -1,0 +1,170 @@
+<!-- Send to swarm: shared by the dashboard and the app's window. The page defines swarmFetch(path, init). -->
+<style>
+  .sw-shade { position: fixed; inset: 0; background: rgba(0, 0, 0, .4); z-index: 8; }
+  .sw-box { position: fixed; z-index: 9; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(720px, 94vw); max-height: 90vh; overflow: auto; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 20px 22px; box-shadow: 0 20px 60px rgba(0, 0, 0, .35); }
+  .sw-box h3 { margin: 0 0 4px; font-size: 17px; display: flex; gap: 10px; align-items: center; }
+  .sw-box .sw-x { margin-left: auto; }
+  .sw-drop { margin-top: 14px; border: 2px dashed var(--line); border-radius: 8px; padding: 22px; text-align: center; cursor: pointer; transition: border-color .2s, background .2s; }
+  .sw-drop.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+  .sw-drop b { font-size: 15px; }
+  .sw-tasks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  .sw-task { border: 1px solid var(--line); border-radius: 8px; padding: 11px 13px; cursor: pointer; display: grid; gap: 3px; position: relative; transition: border-color .2s; }
+  .sw-task:hover { border-color: var(--muted); }
+  .sw-task.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .sw-task.off { opacity: .45; cursor: not-allowed; }
+  .sw-task span { color: var(--muted); font-size: 12px; }
+  .sw-task i { position: absolute; top: 9px; right: 10px; font-style: normal; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+  .sw-row { display: flex; gap: 10px; align-items: center; margin-top: 14px; flex-wrap: wrap; }
+  .sw-row input { width: 120px; }
+  .sw-msg { margin-top: 12px; min-height: 20px; }
+  .sw-bar { height: 8px; background: var(--soft); border-radius: 4px; overflow: hidden; margin: 14px 0 8px; }
+  .sw-bar span { display: block; height: 100%; background: var(--accent); transition: width .6s; }
+  .sw-split { display: flex; height: 22px; border-radius: 4px; overflow: hidden; margin-top: 8px; }
+  .sw-split div { display: grid; place-items: center; color: #fff; font-size: 11px; transition: width .6s; white-space: nowrap; overflow: hidden; }
+  .sw-err { color: var(--bad); }
+</style>
+<div class="sw-shade" id="swShade" hidden></div>
+<div class="sw-box" id="swBox" hidden>
+  <h3>Send work to the swarm <button class="sw-x" id="swClose">Close</button></h3>
+  <div class="muted">Drop the files to work on. SWARM AI cuts the work into one task per file and runs them on every free machine at once.</div>
+  <div id="swPick">
+    <div class="sw-drop" id="swDrop"><b>Drop files here</b><div class="muted">or click to choose them</div><div id="swFiles" class="muted"></div></div>
+    <input type="file" id="swInput" multiple hidden>
+    <div class="sw-tasks" id="swTasks"></div>
+    <div class="sw-row" id="swExtra"></div>
+    <div class="sw-row"><button class="primary" id="swGo" disabled>Send to the swarm</button><span class="muted" id="swWho"></span></div>
+    <div class="sw-msg" id="swMsg"></div>
+  </div>
+  <div id="swRun" hidden>
+    <div class="sw-row"><b id="swTitle"></b><span class="grow"></span><span class="num muted" id="swCount"></span></div>
+    <div class="sw-bar"><span id="swProg" style="width:0"></span></div>
+    <div class="muted" id="swState"></div>
+    <div class="sw-split" id="swSplit"></div>
+    <div class="sw-row"><button class="primary" id="swZip" hidden>Download results</button><button id="swAgain">Send more work</button></div>
+  </div>
+</div>
+<script>
+"use strict";
+window.swarmSend = (() => {
+  const $ = (id) => document.getElementById(id), esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const colors = ["#ff4f1a", "#3b82f6", "#22a06b", "#a855f7", "#e0a800", "#14b8c4", "#ec4899", "#84cc16"];
+  const ext = (f) => (f.name.split(".").pop() || "").toLowerCase(), base = (n) => n.replace(/\.[^.]*$/, "");
+  const is = { video: ["mp4", "mov", "mkv", "avi", "webm", "m4v", "wmv", "flv"], image: ["png", "jpg", "jpeg", "tif", "tiff", "bmp", "webp"] };
+  // the same commands as `swarm video`, `swarm ocr`, `swarm render` and `swarm run`
+  const tasks = [
+    { id: "video", tool: "ffmpeg", name: "Convert videos to MP4", what: "H.264 MP4, one video per task", fits: (fs) => fs.some((f) => is.video.includes(ext(f))),
+      spec: (fs) => ({ name: "videos", argv: ["ffmpeg", "-hide_banner", "-nostdin", "-y", "-i", "{file}", "-c:v", "libx264", "-preset", "medium", "-crf", "23", "-c:a", "aac", "{out}/{name}.mp4"], each: fs }) },
+    { id: "photos", tool: "ffmpeg", name: "Resize photos", what: "Full HD JPEGs, one photo per task", fits: (fs) => fs.some((f) => is.image.includes(ext(f))),
+      spec: (fs) => ({ name: "photos", argv: ["ffmpeg", "-hide_banner", "-nostdin", "-y", "-i", "{file}", "-vf", "scale='min(1920,iw)':-2", "-q:v", "3", "{out}/{name}.jpg"], each: fs }) },
+    { id: "ocr", tool: "tesseract", name: "Read text from scans", what: "OCR: the text of every page", fits: (fs) => fs.some((f) => is.image.includes(ext(f))),
+      spec: (fs) => ({ name: "ocr", argv: ["tesseract", "{file}", "{out}/{name}", "-l", "eng"], each: fs }) },
+    { id: "render", tool: "blender", name: "Render a Blender animation", what: "PNG frames, ten frames per task", fits: (fs) => fs.length === 1 && ext(fs[0]) === "blend",
+      extra: `Frames <input id="swFrames" value="1-250"> `,
+      spec: (fs) => {
+        const [a, b] = ($("swFrames").value.match(/\d+/g) || []).map(Number);
+        if (!(a > 0) || !(b >= a) || b - a > 100000) throw new Error("Frames should look like 1-250.");
+        const items = []; for (let s = a; s <= b; s += 10) items.push(`${s}-${Math.min(b, s + 9)}`);
+        return { name: "render", argv: ["blender", "-b", "{dir}/" + fs[0].name, "-o", "{out}/frame_#####", "-F", "PNG", "-s", "{first}", "-e", "{last}", "-a"], shared: fs, values: items };
+      } },
+    { id: "script", tool: "python3", name: "Run my Python script", what: "Once per data file, or many times", fits: (fs) => fs.some((f) => ext(f) === "py"),
+      extra: `<span class="muted">With no data files, run it</span> <input id="swTimes" value="100"> <span class="muted">times (it gets the run number)</span>`,
+      spec: (fs) => {
+        const py = fs.filter((f) => ext(f) === "py"), data = fs.filter((f) => ext(f) !== "py");
+        if (py.length !== 1) throw new Error("Drop exactly one .py script, plus any data files.");
+        const argv = ["python3", "{dir}/" + py[0].name, data.length ? "{file}" : "{item}", "{out}"];
+        if (data.length) return { name: base(py[0].name), argv, shared: py, each: data };
+        const n = Math.min(10000, Math.max(1, parseInt($("swTimes").value) || 1));
+        return { name: base(py[0].name), argv, shared: py, values: Array.from({ length: n }, (_, i) => String(i + 1)) };
+      } },
+  ];
+  let files = [], pick = null, nodes = [], job = null, timer = 0;
+  const call = async (path, init) => {
+    const r = await swarmFetch(path, init || {});
+    if (!r.ok) { let e = r.statusText; try { e = (await r.json()).error || e; } catch (_) {} throw new Error(e); }
+    return r;
+  };
+  const able = (t) => nodes.filter((n) => n.state === "online" && (n.info.tools || {})[t.tool]);
+  function draw() {
+    const size = files.reduce((a, f) => a + f.size, 0);
+    $("swFiles").textContent = files.length ? `${files.length} file${files.length > 1 ? "s" : ""}, ${(size / 1048576).toFixed(1)} MB: ${files.slice(0, 4).map((f) => f.name).join(", ")}${files.length > 4 ? " ..." : ""}` : "";
+    const fit = tasks.filter((t) => files.length && t.fits(files) && able(t).length);
+    if (!pick || !fit.includes(pick)) pick = fit[0] || null;
+    $("swTasks").innerHTML = tasks.map((t) => {
+      const n = able(t).length, ok = files.length && t.fits(files) && n;
+      return `<div class="sw-task${t === pick ? " sel" : ""}${ok ? "" : " off"}" data-t="${t.id}">${t === fit[0] && files.length ? "<i>suggested</i>" : ""}<b>${esc(t.name)}</b><span>${esc(t.what)}</span><span>${n ? `${n} machine${n > 1 ? "s" : ""} can do this` : `no machine has ${t.tool} yet`}</span></div>`;
+    }).join("");
+    if ($("swExtra").dataset.t !== (pick ? pick.id : "")) { $("swExtra").innerHTML = pick && pick.extra || ""; $("swExtra").dataset.t = pick ? pick.id : ""; }
+    $("swGo").disabled = !pick;
+    $("swWho").textContent = pick ? `Runs on ${able(pick).map((n) => n.info.name).join(", ")}` : files.length ? "None of these tasks fits these files on the machines you have." : "";
+  }
+  async function sha(f) { // ponytail: reads each file whole into memory; stream it if people send files over a few GB
+    const d = await crypto.subtle.digest("SHA-256", await f.arrayBuffer());
+    return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  async function upload(f, i, n) {
+    $("swMsg").textContent = `Sending file ${i + 1} of ${n}: ${f.name}`;
+    const h = await sha(f);
+    const have = await swarmFetch("/api/blobs/" + h, { method: "HEAD" });
+    if (!have.ok) await call("/api/blobs/" + h, { method: "PUT", body: f, headers: { "Content-Type": "application/octet-stream" } });
+    return { name: f.name, sha: h, size: f.size };
+  }
+  async function go() {
+    $("swGo").disabled = true; $("swMsg").className = "sw-msg";
+    try {
+      const s = pick.spec(files), all = [...(s.shared || []), ...(s.each || [])], up = new Map();
+      for (const [i, f] of all.entries()) up.set(f, await upload(f, i, all.length));
+      const seen = new Set(), uid = (n, i) => (seen.has(n) || !n ? n + "-" + i : n), items = s.each ? s.each.map((f, i) => { const id = uid(base(f.name), i); seen.add(id); return { id, files: [up.get(f)] }; }) : s.values.map((v) => ({ id: v, value: v }));
+      const r = await (await call("/api/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: s.name, argv: s.argv, needs: { tools: [pick.tool] }, shared: (s.shared || []).map((f) => up.get(f)), items }) })).json();
+      job = r.id; $("swMsg").textContent = "";
+      $("swPick").hidden = true; $("swRun").hidden = false; $("swZip").hidden = true;
+      if (window.onSwarmJob) onSwarmJob(job);
+      watch();
+    } catch (e) { $("swMsg").textContent = e.message; $("swMsg").className = "sw-msg sw-err"; $("swGo").disabled = false; }
+  }
+  async function watch() {
+    clearTimeout(timer);
+    if (!job || $("swBox").hidden) return;
+    try {
+      const j = await (await call("/api/jobs/" + encodeURIComponent(job))).json(), c = j.counts || {}, done = c.done || 0, by = {};
+      for (const t of j.tasks) if (t.state === "done" || t.state === "running") (by[t.nodeID] = by[t.nodeID] || { name: t.node, done: 0, run: 0 })[t.state === "done" ? "done" : "run"]++;
+      $("swTitle").textContent = `${j.name} ${j.id}`;
+      $("swCount").textContent = `${done}/${j.total} done`;
+      $("swProg").style.width = (100 * done) / Math.max(1, j.total) + "%";
+      const names = Object.keys(by).sort();
+      $("swState").textContent = j.status === "running" ? `${c.running || 0} running on ${names.length} machine${names.length === 1 ? "" : "s"}${j.etaSec ? `, about ${j.etaSec < 60 ? j.etaSec + " s" : Math.round(j.etaSec / 60) + " min"} left` : ""}`
+        : j.status === "done" ? `Done in ${Math.max(1, Math.round(j.wallMs / 1000))} s${c.failed ? `, ${c.failed} failed` : ""}${j.cpuMs && j.wallMs ? `: ${(j.cpuMs / j.wallMs).toFixed(1)}x faster than one core` : ""}.` : j.status;
+      const tot = names.reduce((a, k) => a + by[k].done + by[k].run, 0) || 1;
+      $("swSplit").innerHTML = names.map((k, i) => `<div style="width:${(100 * (by[k].done + by[k].run)) / tot}%;background:${colors[i % colors.length]}" title="${esc(by[k].name)}">${esc(by[k].name)}: ${by[k].done}</div>`).join("");
+      if (j.status !== "running") { $("swZip").hidden = !done; return; }
+    } catch (e) { $("swState").textContent = e.message; }
+    timer = setTimeout(watch, 1500);
+  }
+  async function zip() {
+    const b = await (await call(`/api/jobs/${encodeURIComponent(job)}/zip`)).blob();
+    const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = job + ".zip"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  function add(list) { files = [...files, ...list].filter((f, i, a) => a.findIndex((g) => g.name === f.name && g.size === f.size) === i); draw(); }
+  async function open() {
+    $("swShade").hidden = $("swBox").hidden = false;
+    $("swPick").hidden = !!job; $("swRun").hidden = !job;
+    try { nodes = await (await call("/api/nodes")).json(); } catch (e) { $("swMsg").textContent = e.message; }
+    draw(); watch();
+  }
+  function close() { $("swShade").hidden = $("swBox").hidden = true; clearTimeout(timer); }
+  $("swClose").onclick = $("swShade").onclick = close;
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("swBox").hidden) close(); });
+  $("swDrop").onclick = () => $("swInput").click();
+  $("swInput").onchange = () => { add([...$("swInput").files]); $("swInput").value = ""; };
+  $("swDrop").ondragover = (e) => { e.preventDefault(); $("swDrop").classList.add("on"); };
+  $("swDrop").ondragleave = () => $("swDrop").classList.remove("on");
+  $("swDrop").ondrop = (e) => { e.preventDefault(); $("swDrop").classList.remove("on"); add([...e.dataTransfer.files]); };
+  $("swTasks").onclick = (e) => { const el = e.target.closest(".sw-task"); if (el && !el.classList.contains("off")) { pick = tasks.find((t) => t.id === el.dataset.t); draw(); } };
+  $("swGo").onclick = go;
+  $("swZip").onclick = () => zip().catch((e) => ($("swState").textContent = e.message));
+  $("swAgain").onclick = () => { job = null; files = []; $("swRun").hidden = true; $("swPick").hidden = false; draw(); };
+  // dropping files anywhere on the window opens this
+  addEventListener("dragover", (e) => { if ([...e.dataTransfer.types].includes("Files")) e.preventDefault(); });
+  addEventListener("drop", (e) => { if (!e.dataTransfer.files.length || !$("swBox").hidden) return; e.preventDefault(); open().then(() => add([...e.dataTransfer.files])); });
+  return { open };
+})();
+</script>
