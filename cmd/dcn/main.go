@@ -71,6 +71,8 @@ Other:
   swarm service remove          stop starting at login
   swarm app                     the desktop app: tray icon and window (what the installers start)
   swarm info                    what this machine offers
+  swarm stress [--cpu 100] [--mem 1G] [--time 1m]
+                                keep this machine busy, like a heavy program (for demos)
   swarm version
 
 Data lives in $DCN_HOME (default: your user config folder/dcn).
@@ -105,6 +107,8 @@ func main() {
 		err = cmdStatus(args)
 	case "app":
 		err = cmdApp(args)
+	case "stress":
+		err = cmdStress(args)
 	case "icons":
 		err = cmdIcons(args)
 	case "cancel":
