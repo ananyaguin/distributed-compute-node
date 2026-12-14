@@ -285,7 +285,7 @@ func cmdHub(args []string, withNode bool) error {
 			defer close(done)
 			a := h.localNode()
 			worker(&a)
-			runNode(ctx, a, nil)
+			runNode(ctx, a, nil, nil)
 		}()
 	} else {
 		close(done)
@@ -455,7 +455,7 @@ func cmdJoin(args []string) error {
 	fmt.Printf("joined hub %s as %s; working for it now (Ctrl+C to stop, `swarm node` to start again)\n", res.HubID, info.Name)
 	ctx, stop := signalContext()
 	defer stop()
-	runNode(ctx, a, nil)
+	runNode(ctx, a, nil, nil)
 	return nil
 }
 
@@ -466,13 +466,13 @@ func cmdNode(args []string) error {
 	}
 	ctx, stop := signalContext()
 	defer stop()
-	runNode(ctx, a, nil)
+	runNode(ctx, a, nil, nil)
 	return nil
 }
 
 // runNode works for the hub until ctx ends. hold, if set, decides when the machine takes no new
 // tasks; by default that is while it runs on battery, unless a.Battery.
-func runNode(ctx context.Context, a access, hold func(onBattery bool) bool) {
+func runNode(ctx context.Context, a access, hold func(onBattery bool) bool, live *liveNode) {
 	if hold == nil {
 		if !a.Battery {
 			log.Print("on battery this machine finishes its tasks but takes no new ones (--battery changes that)")
@@ -495,7 +495,8 @@ func runNode(ctx context.Context, a access, hold func(onBattery bool) bool) {
 	tun, start := hostApps(ctx, a, &info)
 	node.Run(ctx, node.Config{
 		Dir: filepath.Join(home(), "node"), HubURLs: a.URLs, Fingerprint: a.Fingerprint, Token: a.Token,
-		Info:   func() api.NodeInfo { hwinfo.Refresh(&info); return info },
+		Info:   func() api.NodeInfo { hwinfo.Refresh(&info); live.setInfo(info); return info },
+		OnTask: live.task,
 		Paused: func() bool { return hold(info.OnBattery) },
 		Exec: func(ctx context.Context, sp sandbox.Spec) (int, error) {
 			sp.AllowRead = append(sp.AllowRead, a.AllowRead...)

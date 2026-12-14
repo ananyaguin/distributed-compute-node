@@ -55,6 +55,7 @@ type desktop struct {
 	settings appSettings
 	recent   []string
 	battery  bool // last seen: running on battery
+	live     *liveNode
 }
 
 type appSettings struct {
@@ -141,10 +142,12 @@ func (d *desktop) runAs(role string, a access, rs *roleState) {
 	d.mu.Lock()
 	d.role, d.hub, d.hubID, d.stopRole, d.roleDone = role, rs.hub, a.HubID, rs.cancel, done
 	d.name = hwinfo.Static(a.Name, 75, nil).Name
+	live := newLive(a)
+	d.live = live
 	d.mu.Unlock()
 	go func() {
 		defer close(done)
-		runNode(rs.ctx, a, d.hold)
+		runNode(rs.ctx, a, d.hold, live)
 		if rs.hub != nil {
 			rs.hub.close()
 		}
@@ -201,7 +204,7 @@ func (d *desktop) release() {
 func (d *desktop) leave() {
 	d.stop()
 	d.mu.Lock()
-	d.role, d.hub, d.hubID = "", nil, ""
+	d.role, d.hub, d.hubID, d.live = "", nil, "", nil
 	d.mu.Unlock()
 	os.Remove(nodeFile())
 	os.Remove(adminFile())
@@ -227,22 +230,30 @@ func (d *desktop) setSettings(f func(*appSettings)) error {
 }
 
 type appState struct {
-	Role    string   `json:"role"`
-	Name    string   `json:"name"`
-	HubID   string   `json:"hubID"`
-	Token   string   `json:"token,omitempty"` // admin token when this machine runs the group
-	Paused  bool     `json:"paused"`
-	Battery bool     `json:"battery"`
-	Waiting bool     `json:"waiting"` // on battery and not working on battery
-	Recent  []string `json:"recent"`
+	Role    string    `json:"role"`
+	Name    string    `json:"name"`
+	HubID   string    `json:"hubID"`
+	Token   string    `json:"token,omitempty"` // admin token when this machine runs the group
+	Paused  bool      `json:"paused"`
+	Battery bool      `json:"battery"`
+	Waiting bool      `json:"waiting"` // on battery and not working on battery
+	Recent  []string  `json:"recent"`
+	Live    *liveView `json:"live,omitempty"`
 }
 
 func (d *desktop) state() appState {
+	d.mu.Lock()
+	live := d.live
+	d.mu.Unlock()
+	lv := live.view() // asks the hub: not under d.mu
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	s := appState{Role: d.role, Name: d.name, HubID: d.hubID, Paused: d.settings.Paused, Battery: d.settings.Battery, Waiting: d.battery && !d.settings.Battery, Recent: slices.Clone(d.recent)}
 	if d.hub != nil {
 		s.Token = d.hub.secret.AdminToken()
+	}
+	if d.live == live {
+		s.Live = lv
 	}
 	if s.Recent == nil {
 		s.Recent = []string{}
