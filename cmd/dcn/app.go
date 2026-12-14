@@ -366,9 +366,13 @@ func cmdApp(args []string) error {
 	noTray := fs.Bool("no-tray", false, "no tray icon")
 	fs.Parse(args)
 	ln, err := net.Listen("tcp", appAddr)
-	if err != nil { // already running: show it
-		openWindow("http://" + appAddr + "/")
-		return nil
+	if err != nil { // already running: show it, if it is really this app
+		if r, gerr := http.Get("http://" + appAddr + "/local/state"); gerr == nil && r.StatusCode == http.StatusOK {
+			r.Body.Close()
+			openWindow("http://" + appAddr + "/")
+			return nil
+		}
+		return fmt.Errorf("port %s is used by another program (an old dcn up or dcn node?): stop it, then open SWARM AI again", appAddr)
 	}
 	os.MkdirAll(home(), 0o700)
 	ctx, stop := signalContext()
