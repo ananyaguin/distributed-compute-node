@@ -1,0 +1,314 @@
+// dcn links your machines into one private compute cluster. See README.md.
+package main
+
+import (
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"syscall"
+	"time"
+
+	"dcn/internal/api"
+	"dcn/internal/auth"
+	"dcn/internal/client"
+	"dcn/internal/hub"
+	"dcn/internal/hwinfo"
+	"dcn/internal/node"
+	"dcn/internal/tlsutil"
+)
+
+const usage = `dcn links your machines into one private compute cluster.
+
+Start here (on the machine that coordinates):
+  dcn up                      run the hub and offer this machine's CPU/GPU; prints a join code
+On every other machine:
+  dcn join <code>             join the cluster and start working for it
+  dcn node                    start working again later (after a restart)
+
+Run work:
+  dcn run [flags] -- <command> [args]    one task per item; see "dcn run -h"
+  dcn status [job]            machines and jobs, or one job in detail
+  dcn cancel <job>            stop a job
+  dcn invite [-minutes 60]    a new join code (on the hub machine)
+
+Other:
+  dcn hub                     run only the hub (no work on this machine)
+  dcn info                    what this machine offers
+  dcn version
+
+Data lives in $DCN_HOME (default: your user config folder/dcn).
+`
+
+func main() {
+	log.SetFlags(log.Ltime)
+	if len(os.Args) < 2 {
+		fmt.Print(usage)
+		os.Exit(2)
+	}
+	cmd, args := os.Args[1], os.Args[2:]
+	var err error
+	switch cmd {
+	case "up":
+		err = cmdHub(args, true)
+	case "hub":
+		err = cmdHub(args, false)
+	case "join":
+		err = cmdJoin(args)
+	case "node":
+		err = cmdNode(args)
+	case "run":
+		err = cmdRun(args)
+	case "status":
+		err = cmdStatus(args)
+	case "cancel":
+		err = cmdCancel(args)
+	case "invite":
+		err = cmdInvite(args)
+	case "info":
+		err = cmdInfo()
+	case "version", "-v", "--version":
+		fmt.Println("dcn", hub.Version)
+	case "help", "-h", "--help":
+		fmt.Print(usage)
+	default:
+		err = fmt.Errorf("unknown command %q (try: dcn help)", cmd)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "dcn:", err)
+		os.Exit(1)
+	}
+}
+
+func home() string {
+	if h := os.Getenv("DCN_HOME"); h != "" {
+		return h
+	}
+	d, err := os.UserConfigDir()
+	if err != nil {
+		d = "."
+	}
+	return filepath.Join(d, "dcn")
+}
+
+// access is how this machine reaches the hub: node/node.json after `dcn join`, hub/access.json on
+// the hub machine (admin).
+type access struct {
+	URLs        []string `json:"urls"`
+	Fingerprint string   `json:"fingerprint,omitempty"`
+	Token       string   `json:"token"`
+	HubID       string   `json:"hubID"`
+	Name        string   `json:"name,omitempty"`
+	CPUShare    int      `json:"cpuShare,omitempty"`
+}
+
+func save(path string, v any) error {
+	b, _ := json.MarshalIndent(v, "", "  ")
+	os.MkdirAll(filepath.Dir(path), 0o700)
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+func load(path string, v any) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(b, v)
+}
+
+func nodeFile() string  { return filepath.Join(home(), "node", "node.json") }
+func adminFile() string { return filepath.Join(home(), "hub", "access.json") }
+
+// hubClient prefers the admin access of a hub on this machine, then this machine's joined access.
+func hubClient() (*client.Client, error) {
+	var a access
+	if err := load(adminFile(), &a); err != nil {
+		if err := load(nodeFile(), &a); err != nil {
+			return nil, errors.New("this machine is not in a cluster yet: run `dcn up` or `dcn join <code>`")
+		}
+	}
+	return client.New(a.URLs, a.Fingerprint, a.Token), nil
+}
+
+func signalContext() (context.Context, context.CancelFunc) {
+	return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+}
+
+func loadSecret(dir string) (auth.Secret, error) {
+	if s := os.Getenv("DCN_SECRET"); s != "" { // hosted hubs keep it in the environment
+		return auth.Secret(s), nil
+	}
+	p := filepath.Join(dir, "secret")
+	if b, err := os.ReadFile(p); err == nil {
+		return hex.DecodeString(string(b))
+	}
+	s := auth.NewSecret()
+	os.MkdirAll(dir, 0o700)
+	return s, os.WriteFile(p, []byte(hex.EncodeToString(s)), 0o600)
+}
+
+func cmdHub(args []string, withNode bool) error {
+	fs := flag.NewFlagSet("hub", flag.ExitOnError)
+	addr := fs.String("addr", ":7340", "address to listen on")
+	name := fs.String("name", "", "this machine's name (default: host name)")
+	cpu := fs.Int("cpu", 75, "percent of this machine's cores to offer (with dcn up)")
+	fs.Parse(args)
+	dir := filepath.Join(home(), "hub")
+	secret, err := loadSecret(dir)
+	if err != nil {
+		return err
+	}
+	ln, err := net.Listen("tcp", *addr)
+	if err != nil {
+		return fmt.Errorf("cannot listen on %s (is a hub already running?): %w", *addr, err)
+	}
+	port := strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
+	ips := tlsutil.LocalIPs()
+	var urls []string
+	if host, _, _ := net.SplitHostPort(*addr); host != "" && host != "0.0.0.0" && host != "::" {
+		ips = []string{host} // bound to one address: only that one is reachable
+	}
+	for _, ip := range ips {
+		urls = append(urls, "https://"+net.JoinHostPort(ip, port))
+	}
+	cert, err := tlsutil.LoadOrCreate(dir, append([]string{"127.0.0.1"}, ips...))
+	if err != nil {
+		return err
+	}
+	if len(urls) == 0 {
+		log.Print("no network address found: only this machine can reach the hub")
+		urls = []string{"https://127.0.0.1:" + port}
+	}
+	srv, err := hub.NewServer(hub.Config{Dir: dir, Secret: secret, URLs: urls, Fingerprint: cert.Fingerprint})
+	if err != nil {
+		return err
+	}
+	local := []string{"https://127.0.0.1:" + port}
+	if err := save(adminFile(), access{URLs: local, Fingerprint: cert.Fingerprint, Token: secret.AdminToken(), HubID: secret.HubID()}); err != nil {
+		return err
+	}
+	ctx, stop := signalContext()
+	defer stop()
+	go srv.Run(ctx)
+	hs := &http.Server{Handler: srv.Handler(), TLSConfig: cert.ServerConfig(), ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		if err := hs.ServeTLS(ln, "", ""); err != nil && err != http.ErrServerClosed {
+			log.Print(err)
+			stop()
+		}
+	}()
+	fmt.Printf("hub %s listening on %s\n\n", secret.HubID(), urls[0])
+	fmt.Printf("On each other machine run (code valid 1 hour, `dcn invite` makes another):\n\n  dcn join %s\n\n", srv.JoinCode(time.Hour))
+	done := make(chan struct{})
+	if withNode {
+		go func() {
+			defer close(done)
+			a := access{URLs: local, Fingerprint: cert.Fingerprint, Token: secret.NodeToken("local"), HubID: secret.HubID(), Name: *name, CPUShare: *cpu}
+			runNode(ctx, a)
+		}()
+	} else {
+		close(done)
+	}
+	<-ctx.Done()
+	<-done
+	shut, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	hs.Shutdown(shut)
+	return srv.Close()
+}
+
+func cmdJoin(args []string) error {
+	fs := flag.NewFlagSet("join", flag.ExitOnError)
+	name := fs.String("name", "", "this machine's name (default: host name)")
+	cpu := fs.Int("cpu", 75, "percent of this machine's cores to offer")
+	fs.Parse(args)
+	if fs.NArg() != 1 {
+		return errors.New("usage: dcn join <code>")
+	}
+	j, err := auth.DecodeJoin(fs.Arg(0))
+	if err != nil {
+		return err
+	}
+	info := hwinfo.Static(*name, *cpu, nil)
+	res, err := client.New(j.URLs, j.Fingerprint, "").Join(j.Invite, info)
+	if err != nil {
+		return err
+	}
+	a := access{URLs: j.URLs, Fingerprint: j.Fingerprint, Token: res.Token, HubID: res.HubID, Name: *name, CPUShare: *cpu}
+	if err := save(nodeFile(), a); err != nil {
+		return err
+	}
+	fmt.Printf("joined hub %s as %s; working for it now (Ctrl+C to stop, `dcn node` to start again)\n", res.HubID, info.Name)
+	ctx, stop := signalContext()
+	defer stop()
+	runNode(ctx, a)
+	return nil
+}
+
+func cmdNode(args []string) error {
+	var a access
+	if err := load(nodeFile(), &a); err != nil {
+		return errors.New("this machine has not joined a cluster: run `dcn join <code>` first")
+	}
+	ctx, stop := signalContext()
+	defer stop()
+	runNode(ctx, a)
+	return nil
+}
+
+func runNode(ctx context.Context, a access) {
+	if a.CPUShare <= 0 || a.CPUShare > 100 {
+		a.CPUShare = 75
+	}
+	tools := hwinfo.Tools()
+	info := hwinfo.Static(a.Name, a.CPUShare, tools)
+	info.Version = hub.Version
+	for _, t := range tools {
+		log.Printf("found %s: %s", t.Name, t.Version)
+	}
+	for _, g := range info.GPUs {
+		log.Printf("found GPU: %s", g.Name)
+	}
+	node.Run(ctx, node.Config{
+		Dir: filepath.Join(home(), "node"), HubURLs: a.URLs, Fingerprint: a.Fingerprint, Token: a.Token,
+		Info: func() api.NodeInfo { hwinfo.Refresh(&info); return info },
+		Logf: log.Printf,
+	})
+}
+
+func cmdInvite(args []string) error {
+	fs := flag.NewFlagSet("invite", flag.ExitOnError)
+	minutes := fs.Int("minutes", 60, "how long the code works")
+	fs.Parse(args)
+	var a access
+	if err := load(adminFile(), &a); err != nil {
+		return errors.New("run this on the hub machine (where `dcn up` runs)")
+	}
+	code, err := client.New(a.URLs, a.Fingerprint, a.Token).Invite(*minutes)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("dcn join %s\n", code)
+	return nil
+}
+
+func cmdInfo() error {
+	info := hwinfo.Static("", 75, hwinfo.Tools())
+	hwinfo.Refresh(&info)
+	b, _ := json.MarshalIndent(info, "", "  ")
+	fmt.Println(string(b))
+	return nil
+}

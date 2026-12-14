@@ -317,3 +317,28 @@ func TestSnapshotKeepsRunningTasks(t *testing.T) {
 		t.Fatal(v.Status)
 	}
 }
+
+func TestJobViewNamesTheMachineThatRanEachTask(t *testing.T) {
+	s := newState()
+	id := s.Join(machine("desk", 1, 0), sec(0))
+	jid, _ := s.Submit(spec(1, api.Needs{}), "admin", sec(0))
+	a := poll(s, id, sec(1))
+	if v, _ := s.Job(jid); v.Tasks[0].Node != "desk" {
+		t.Fatalf("running task shows %q", v.Tasks[0].Node)
+	}
+	s.Report(id, done(a[0], "aa"), sec(2))
+	if v, _ := s.Job(jid); v.Tasks[0].Node != "desk" {
+		t.Fatalf("done task shows %q", v.Tasks[0].Node)
+	}
+}
+
+func TestFailedTryNamesTheMachine(t *testing.T) {
+	s := newState()
+	id := s.Join(machine("desk", 1, 0), sec(0))
+	jid, _ := s.Submit(spec(1, api.Needs{}), "admin", sec(0))
+	a := poll(s, id, sec(1))
+	s.Report(id, failed(a[0]), sec(2))
+	if v, _ := s.Job(jid); v.Tasks[0].Tries[0].Node != "desk" {
+		t.Fatalf("try shows %q", v.Tasks[0].Tries[0].Node)
+	}
+}

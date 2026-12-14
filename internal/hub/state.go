@@ -51,6 +51,7 @@ type Task struct {
 	Lease    *Lease      `json:"lease,omitempty"`
 	Copies   []Copy      `json:"copies,omitempty"`
 	Result   *api.Result `json:"result,omitempty"`
+	DoneBy   string      `json:"doneBy,omitempty"` // node whose result was kept
 	Tries    []api.Try   `json:"tries,omitempty"`
 	Failures int         `json:"failures,omitempty"`
 	Lost     int         `json:"lost,omitempty"`
@@ -81,6 +82,8 @@ type Node struct {
 
 type State struct {
 	NewID func() string
+	Lease time.Duration // lease length; LeaseTTL unless a test shortens it
+	Rev   int           // bumped when Tick changes something, so the server can wake waiting machines
 	seq   int
 	nodes map[string]*Node
 	jobs  []*Job
@@ -88,7 +91,7 @@ type State struct {
 }
 
 func New() *State {
-	return &State{NewID: randomID, nodes: map[string]*Node{}, byID: map[string]*Job{}}
+	return &State{NewID: randomID, Lease: LeaseTTL, nodes: map[string]*Node{}, byID: map[string]*Job{}}
 }
 
 func randomID() string {
@@ -179,14 +182,9 @@ func (s *State) strike(id string, now time.Time) {
 
 var hexSHA = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// SafeName accepts plain file or item names: no folders, no "..", nothing hidden.
-func SafeName(n string) bool {
-	return n != "" && len(n) <= 200 && n != "." && n != ".." && !strings.ContainsAny(n, "/\\\x00:") && !strings.HasPrefix(n, ".")
-}
-
 func checkFiles(fs []api.File) error {
 	for _, f := range fs {
-		if !SafeName(f.Name) {
+		if !api.SafeName(f.Name) {
 			return fmt.Errorf("file name %q is not allowed", f.Name)
 		}
 		if !hexSHA.MatchString(f.SHA) {
@@ -210,7 +208,7 @@ func (s *State) Submit(sp api.JobSpec, by string, now time.Time) (string, error)
 	}
 	seen := map[string]bool{}
 	for _, it := range sp.Items {
-		if !SafeName(it.ID) || seen[it.ID] {
+		if !api.SafeName(it.ID) || seen[it.ID] {
 			return "", fmt.Errorf("item id %q is missing, repeated or not allowed", it.ID)
 		}
 		seen[it.ID] = true
@@ -294,6 +292,7 @@ func (s *State) lose(t *Task, now time.Time, why string) {
 	t.Tries = append(t.Tries, api.Try{Node: t.Lease.Node, Attempt: t.Lease.Attempt, Error: why, At: now})
 	t.Lease = nil
 	t.Lost++
+	s.Rev++
 	t.State = "queued"
 	if t.Lost >= MaxLost {
 		t.State = "failed"
@@ -325,7 +324,7 @@ func (s *State) Poll(id string, req api.PollRequest, now time.Time) api.PollResp
 		listed[r.TaskID] = true
 		t, _ := s.task(r.TaskID)
 		if t != nil && t.Lease != nil && t.Lease.Node == id && t.Lease.Attempt == r.Attempt {
-			t.Lease.Until = now.Add(LeaseTTL)
+			t.Lease.Until = now.Add(s.Lease)
 		} else {
 			resp.Abort = append(resp.Abort, r.TaskID)
 		}
@@ -368,7 +367,7 @@ func (s *State) assign(n *Node, now time.Time) []api.Assignment {
 		t.Attempt++
 		t.State = "running"
 		t.Waiting = nil
-		t.Lease = &Lease{Node: n.ID, Attempt: t.Attempt, Since: now, Until: now.Add(LeaseTTL)}
+		t.Lease = &Lease{Node: n.ID, Attempt: t.Attempt, Since: now, Until: now.Add(s.Lease)}
 		out = append(out, api.Assignment{TaskID: t.ID, JobID: j.ID, Attempt: t.Attempt, Argv: j.Spec.Argv, Shell: j.Spec.Shell,
 			Needs: need, Item: t.Item, Shared: j.Spec.Shared, TimeoutSec: j.Spec.TimeoutSec})
 	}
@@ -478,7 +477,7 @@ func (s *State) Report(id string, r api.Result, now time.Time) string {
 		}
 	case !j.Spec.Verify:
 		n.Done++
-		t.State, t.Result = "done", &r
+		t.State, t.Result, t.DoneBy = "done", &r, id
 	default:
 		n.Done++
 		t.Copies = append(t.Copies, Copy{Node: id, Key: outputsKey(r.Outputs), Result: r})
@@ -497,7 +496,7 @@ func (s *State) settle(t *Task, now time.Time) {
 	for _, c := range t.Copies {
 		if votes[c.Key] >= 2 {
 			r := c.Result
-			t.State, t.Result = "done", &r
+			t.State, t.Result, t.DoneBy = "done", &r, c.Node
 			for _, o := range t.Copies {
 				if o.Key != c.Key {
 					s.strike(o.Node, now)
@@ -537,6 +536,7 @@ func (s *State) Tick(now time.Time) {
 			if now.Sub(*t.Waiting) < VerifyWait {
 				continue
 			}
+			s.Rev++
 			if len(t.Copies) == 1 {
 				r := t.Copies[0].Result
 				t.State, t.Result = "done", &r
@@ -547,6 +547,22 @@ func (s *State) Tick(now time.Time) {
 			}
 		}
 		s.finish(j, now)
+	}
+}
+
+// Resume gives every running task a fresh lease after the hub restarts, so machines have time to
+// reconnect before their work is handed to someone else.
+func (s *State) Resume(now time.Time) {
+	for _, j := range s.jobs {
+		for _, t := range j.Tasks {
+			if t.Lease != nil {
+				t.Lease.Until = now.Add(s.Lease)
+				t.Lease.Since = now
+			}
+		}
+	}
+	for _, n := range s.nodes {
+		n.LastSeen = now
 	}
 }
 
@@ -567,14 +583,27 @@ func (s *State) view(j *Job, withTasks bool) api.JobView {
 		st := viewState(t)
 		v.Counts[st]++
 		if withTasks {
-			tv := api.TaskView{ID: t.ID, Index: t.Index, Item: t.Item, State: st, Attempt: t.Attempt, Result: t.Result, Copies: len(t.Copies), Tries: t.Tries}
+			tv := api.TaskView{ID: t.ID, Index: t.Index, Item: t.Item, State: st, Attempt: t.Attempt, Result: t.Result, Copies: len(t.Copies)}
+			for _, tr := range t.Tries {
+				tr.Node = s.nameOf(tr.Node)
+				tv.Tries = append(tv.Tries, tr)
+			}
 			if t.Lease != nil {
-				tv.Node = t.Lease.Node
+				tv.Node = s.nameOf(t.Lease.Node)
+			} else if t.DoneBy != "" {
+				tv.Node = s.nameOf(t.DoneBy)
 			}
 			v.Tasks = append(v.Tasks, tv)
 		}
 	}
 	return v
+}
+
+func (s *State) nameOf(id string) string {
+	if n := s.nodes[id]; n != nil && n.Info.Name != "" {
+		return n.Info.Name
+	}
+	return id
 }
 
 func (s *State) Job(id string) (api.JobView, bool) {
