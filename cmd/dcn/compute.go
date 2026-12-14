@@ -79,6 +79,9 @@ func (f fractal) args() []string {
 
 // cmdCompute is what a task runs: swarm compute fractal <strip> <strips> <w> <h> <iter> <ss> <out>.
 func cmdCompute(args []string) error {
+	if len(args) > 0 && args[0] == "imagine" {
+		return computeImagine(args[1:])
+	}
 	if len(args) != 8 || args[0] != "fractal" {
 		return errors.New("usage: swarm compute fractal <strip> <strips> <width> <height> <iterations> <samples> <out folder>")
 	}

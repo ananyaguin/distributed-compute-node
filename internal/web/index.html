@@ -97,9 +97,17 @@
   .tag { display: inline-block; padding: 0 6px; border: 1px solid var(--line); border-radius: 3px; font-size: 11px; margin: 0 4px 3px 0; }
   .toast { position: fixed; left: 50%; bottom: 160px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 9px 16px; border-radius: 20px; z-index: 7; animation: fade .2s; }
   #login { max-width: 460px; margin: 90px auto; }
+  button.show { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .qrbox { display: grid; grid-template-columns: 220px 1fr; gap: 18px; align-items: center; }
+  .qrbox img { width: 220px; height: 220px; border-radius: 8px; background: #fff; padding: 8px; image-rendering: pixelated; }
+  .gallery { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); grid-auto-rows: max-content; gap: 6px; overflow: hidden; align-content: start; }
+  .gallery figure { margin: 0; position: relative; aspect-ratio: 1; border-radius: 4px; overflow: hidden; background: var(--soft); outline: 2px solid var(--c, transparent); outline-offset: -2px; }
+  .gallery figure.run { animation: tile 1s ease-in-out infinite alternate; }
+  .gallery img { width: 100%; height: 100%; object-fit: cover; display: block; animation: fade .6s; }
+  .gallery figcaption { position: absolute; left: 0; right: 0; bottom: 0; font-size: 10px; padding: 2px 5px; background: rgba(0, 0, 0, .55); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .err { color: var(--bad); }
 
-  body.present header button:not(#present):not(#theme), body.present #thisPC { display: none; }
+  body.present header button:not(#present):not(#theme):not(#phonesBtn), body.present #thisPC { display: none; }
   body.present #app { grid-template-rows: 52px 96px minmax(0, 1fr) 132px; }
   body.present .kpi b { font-size: 32px; }
   @media (max-width: 1100px), (max-height: 640px) { body { overflow: auto; } #app { height: auto; grid-template-rows: auto; } .main { grid-template-columns: 1fr; } .main > * { min-height: 360px; } .kpis { grid-template-columns: repeat(3, 1fr); } .dock { min-height: 132px; } }
@@ -120,7 +128,9 @@
     <span class="mark">SWARM<i>.</i>AI</span>
     <span class="muted" id="sum"></span>
     <span class="grow"></span>
+    <button class="show" id="showBtn" title="Phones join, laptops paint AI pictures, everyone builds one 4K picture">Showtime</button>
     <button class="primary" id="sendBtn">Send work</button>
+    <button id="phonesBtn">Phones</button>
     <button id="demoBtn">Run a demo</button>
     <button id="invite">Add a machine</button>
     <button id="jobsBtn">Jobs</button>
@@ -151,7 +161,8 @@
     </div>
     <div class="col colC">
       <section class="panel"><h2>Swarm intelligence</h2><ul class="list insights" id="insights"></ul></section>
-      <section class="panel"><h2>Live events</h2><ul class="list events" id="events"><li class="muted">Waiting for something to happen.</li></ul></section>
+      <section class="panel" id="eventsPanel"><h2>Live events</h2><ul class="list events" id="events"><li class="muted">Waiting for something to happen.</li></ul></section>
+      <section class="panel" id="galleryPanel" hidden><h2><span class="live"></span>AI gallery <span class="right muted" id="galNote"></span></h2><div class="gallery" id="gallery"></div></section>
     </div>
   </div>
 
@@ -171,6 +182,26 @@
   <p class="muted">Install SWARM AI on the other computer, open it, choose <b>Join a group</b> and paste this code. It works for one hour, for any number of computers.</p>
   <pre id="inviteCode" class="mono"></pre>
   <p><button class="primary" id="copy">Copy code</button> <button data-close>Close</button></p>
+</div>
+<div class="dialog" id="phoneBox" hidden>
+  <h2>Phones join the swarm</h2>
+  <div class="qrbox"><img id="qr" alt="QR code to join"><div>
+    <p style="font-size:16px;margin-top:0"><b>Scan with your phone camera.</b> Your phone joins the laptops and paints part of the 4K picture in its browser. Nothing to install.</p>
+    <p class="muted">The phone must be on the same Wi-Fi as this computer. The code works for two hours. Phones only take picture strips: they cannot see jobs, files or other machines.</p>
+    <pre id="qrLink" class="mono"></pre>
+    <p><b class="num" id="phoneCount">0</b> <span class="muted">phones in the swarm</span></p>
+  </div></div>
+  <p><button data-close>Close</button></p>
+</div>
+<div class="dialog" id="showBox" hidden style="width:min(820px,94vw);top:12%">
+  <h2>Showtime</h2>
+  <div class="qrbox"><img id="qr2" alt="QR code to join"><div>
+    <p style="font-size:16px;margin-top:0"><b>1.</b> Everyone scans this with their phone camera to join.</p>
+    <p style="font-size:16px"><b>2.</b> Type what the laptops should imagine:</p>
+    <input id="prompt" maxlength="300" value="a city of glass floating above the clouds at golden hour, highly detailed">
+    <p class="muted" id="aiNote"></p>
+    <p><button class="show" id="go2">Start the show</button> <button data-close>Close</button></p>
+  </div></div>
 </div>
 <div class="dialog" id="ownerBox" hidden>
   <h2>Owner comes back</h2>
@@ -222,7 +253,7 @@ $("go").onclick = () => { token = $("tok").value.trim(); sessionStorage.setItem(
 $("out").onclick = () => { sessionStorage.removeItem("dcnToken"); token = ""; showLogin(); };
 
 // ---------- overlays ----------
-const overlays = ["demoMenu", "inviteBox", "ownerBox", "jobsDrawer", "machinesDrawer"];
+const overlays = ["demoMenu", "inviteBox", "ownerBox", "phoneBox", "showBox", "jobsDrawer", "machinesDrawer"];
 function open(id) { for (const o of overlays) $(o).hidden = o !== id; $("shade").hidden = !id; if (id === "jobsDrawer" || id === "machinesDrawer") refresh(); }
 $("shade").onclick = () => open(null);
 addEventListener("keydown", (e) => { if (e.key === "Escape") open(null); });
@@ -233,6 +264,34 @@ $("machinesBtn").onclick = () => open("machinesDrawer");
 $("invite").onclick = async () => {
   try { const r = await (await api("POST", "/api/invite", { minutes: 60 })).json(); $("inviteCode").textContent = r.code; open("inviteBox"); }
   catch (e) { toast(e.message); }
+};
+async function phoneInvite() {
+  const r = await (await api("POST", "/api/phone/invite", {})).json();
+  $("qr").src = $("qr2").src = r.qr; $("qrLink").textContent = r.url.split("#")[0];
+}
+$("phonesBtn").onclick = async () => { try { await phoneInvite(); open("phoneBox"); } catch (e) { toast(e.message); } };
+const aiMachines = () => nodes.filter((n) => n.state === "online" && n.info.tools && "imagegen" in n.info.tools);
+$("showBtn").onclick = async () => {
+  try { await phoneInvite(); } catch (e) { toast(e.message); }
+  const ai = aiMachines();
+  $("aiNote").textContent = ai.length ? `${ai.map((n) => n.info.name).join(", ")} will paint 16 AI pictures while everyone, phones too, builds the 4K picture.` : "No machine is set up for AI pictures yet (run swarm setup-ai on a laptop), so the show is the 4K picture only.";
+  open("showBox");
+};
+// same job as swarm imagine (cmd/dcn/imagine.go): 4 pictures per task
+function imagineJob(prompt, n) {
+  const items = []; for (let a = 0; a < n; a += 4) items.push({ id: String(a), value: `${a}-${Math.min(n, a + 4) - 1}` });
+  return { name: "imagine", argv: ["{swarm}", "compute", "imagine", prompt, "{item}", "{out}"], needs: { tools: ["imagegen"], cpus: 4, memMB: 4000 }, timeoutSec: 1800, items };
+}
+$("go2").onclick = async () => {
+  const prompt = $("prompt").value.trim();
+  try {
+    if (prompt && aiMachines().length) { await api("POST", "/api/jobs", imagineJob(prompt, 16)); notes = [`Imagining: <b>${esc(prompt)}</b>. Laptops paint the pictures, everyone paints the 4K picture.`]; }
+    const r = await (await api("POST", "/api/jobs", demos.fractal)).json();
+    focus = r.id; open(null);
+    if (!document.body.classList.contains("present")) $("present").click();
+    toast("Showtime! Watch the swarm.");
+  } catch (e) { toast(e.message); }
+  refresh();
 };
 $("copy").onclick = () => { navigator.clipboard.writeText($("inviteCode").textContent); toast("Code copied"); };
 $("present").onclick = () => {
@@ -309,7 +368,7 @@ function draw(now) {
       x.fillStyle = ink; x.font = "600 12px ui-monospace, Menlo, monospace"; x.textAlign = "center"; x.fillText(Math.round(cpu * 100) + "%", p.x, p.y + 4);
     }
     x.textAlign = "center"; x.fillStyle = on ? ink : muted; x.font = "600 12px system-ui, sans-serif";
-    x.fillText(n.info.name + (isHub ? " (hub)" : ""), p.x, p.y + R + 30);
+    x.fillText(n.info.name + (isHub ? " (hub)" : n.guest ? " (phone)" : ""), p.x, p.y + R + 30);
     x.fillStyle = muted; x.font = "10.5px ui-monospace, Menlo, monospace";
     x.fillText(on ? `${n.running}/${slots(n)} tasks${n.speed ? "  " + n.speed.toFixed(1) + "x speed" : ""}` : n.state, p.x, p.y + R + 44);
     if (on && own >= 0.2) { x.fillStyle = css("--warn"); x.fillText("owner busy: swarm backs off", p.x, p.y + R + 58); }
@@ -371,7 +430,7 @@ function fx(now) {
 }
 requestAnimationFrame(fx);
 async function stage(js) {
-  const j = js.find((j) => j.status === "running") || (focus && js.find((j) => j.id === focus)) || js[0];
+  const pics = js.filter((j) => j.name !== "imagine"), j = pics.find((j) => j.status === "running") || (focus && pics.find((j) => j.id === focus)) || pics[0];
   if (!j) return;
   focus = j.id;
   const d = await getJSON("/api/jobs/" + encodeURIComponent(j.id)), f = fractalSpec(d), c = d.counts || {};
@@ -399,6 +458,40 @@ async function stage(js) {
   const used = [...new Set(d.tasks.map((t) => t.nodeID).filter(Boolean))], nameOf = (id) => (nodes.find((n) => n.id === id) || { info: { name: id } }).info.name;
   $("legend").innerHTML = used.map((id) => `<span style="--c:${colorOf(id)}">${esc(nameOf(id))}: ${d.tasks.filter((t) => t.nodeID === id && t.state === "done").length} done</span>`).join("");
   forecast(d);
+}
+
+// ---------- AI gallery: the newest imagine job's pictures, each framed in its machine's colour ----------
+const imgs = {}; // sha -> object URL
+let galJob = null;
+async function gallery(js) {
+  const j = js.find((j) => j.name === "imagine");
+  $("galleryPanel").hidden = !j; $("eventsPanel").hidden = !!j;
+  if (!j) return;
+  const d = await getJSON("/api/jobs/" + encodeURIComponent(j.id)), box = $("gallery"), tiles = [];
+  for (const t of d.tasks) {
+    const [a, b] = t.item.value.split("-").map(Number), outs = (t.result && t.result.outputs) || [];
+    for (let s = a; s <= b; s++) {
+      const o = outs.find((o) => o.name.endsWith(`img-${String(s).padStart(4, "0")}.png`));
+      tiles.push({ s, o, t });
+    }
+  }
+  if (galJob !== d.id || box.children.length !== tiles.length) { galJob = d.id; box.innerHTML = tiles.map(() => "<figure><figcaption></figcaption></figure>").join(""); }
+  let side = 200; // the biggest square tiles that still show every picture
+  while (side > 40 && Math.floor((box.clientWidth + 6) / (side + 6)) * Math.floor((box.clientHeight + 6) / (side + 6)) < tiles.length) side -= 4;
+  box.style.gridTemplateColumns = `repeat(auto-fill, ${side}px)`;
+  tiles.forEach(({ o, t }, i) => {
+    const f = box.children[i];
+    f.className = !o && t.state === "running" ? "run" : "";
+    f.style.setProperty("--c", t.nodeID && t.state !== "queued" ? colorOf(t.nodeID) : "transparent");
+    f.querySelector("figcaption").textContent = o ? t.node : t.state === "running" ? "painting on " + t.node : t.state;
+    if (o && !f.querySelector("img")) {
+      const img = document.createElement("img"); img.alt = d.spec.argv[3]; f.prepend(img);
+      if (imgs[o.sha]) img.src = imgs[o.sha];
+      else api("GET", "/api/blobs/" + o.sha).then((r) => r.blob()).then((b) => { img.src = imgs[o.sha] = URL.createObjectURL(b); }).catch(() => img.remove());
+    }
+  });
+  const got = tiles.filter((x) => x.o).length;
+  $("galNote").textContent = `${got}/${tiles.length} pictures of "${d.spec.argv[3].slice(0, 40)}"`;
 }
 
 // ---------- progress and AI forecast ----------
@@ -632,6 +725,8 @@ async function refresh() {
     $("insights").innerHTML = insights(ns, js);
     dock(ns);
     await stage(js);
+    await gallery(js);
+    $("phoneCount").textContent = on.filter((n) => n.guest).length;
     if (!$("jobsDrawer").hidden) $("jobs").innerHTML = jobs(js);
     if (!$("machinesDrawer").hidden) { $("machines").innerHTML = machines(ns); $("sessions").innerHTML = sessions(await getJSON("/api/sessions")); }
   } catch (e) { if (e.message !== "unauthorized") $("sum").textContent = "hub not reachable: " + e.message; }
@@ -646,7 +741,7 @@ async function start() {
   if (!token) return showLogin();
   $("login").hidden = true; $("app").hidden = false;
   $("out").hidden = local; $("thisPC").hidden = !local;
-  $("invite").hidden = $("demoBtn").hidden = !isAdmin();
+  $("invite").hidden = $("demoBtn").hidden = $("phonesBtn").hidden = $("showBtn").hidden = !isAdmin();
   layout(); refresh();
 }
 setInterval(() => { if (token && !$("app").hidden) refresh(); }, 1500);

@@ -10,6 +10,10 @@ spreads across every free CPU and GPU, on Wi-Fi, a LAN or the internet.
   run on the machines that have the CPU, GPU, memory and tools for them.
 - **Open desktop apps on an idle machine.** `swarm open chrome` (or `code`, `idea`, `firefox`)
   starts the app on the machine with the most free memory and shows its window on yours.
+- **Phones join from a QR code.** Anyone in the room scans the code on the screen and their
+  phone's browser paints part of a 4K picture with the laptops. Nothing to install.
+- **AI pictures on every laptop.** `swarm imagine "a fox made of fire"` paints pictures with
+  SD-Turbo on every machine set up for it, on its GPU (NVIDIA or Apple) or CPU.
 - **Watch it live.** The dashboard draws the swarm in real time: tasks fly from the hub to each
   machine and back, every machine shows how busy it is, and a chart tracks throughput.
 
@@ -85,6 +89,20 @@ Both windows fit on one screen, with no scrolling, so two laptops side by side s
    off, its tiles stop appearing in the mosaic, and the work flows to the other machines. When
    stress ends after a minute, the swarm takes the machine back.
 7. Press **Present** for the projector, and switch **Light** or **Dark** to suit the room.
+
+## Showtime: phones and AI pictures together
+
+1. On each laptop that should paint AI pictures, run `swarm setup-ai` once (it needs Python 3.9 or
+   newer and downloads PyTorch and the 2.5 GB SD-Turbo model), then restart SWARM AI. The
+   Machines drawer lists **imagegen** among its tools.
+2. On the dashboard, click **Showtime**. A QR code appears: people scan it with the phone camera
+   and tap **Join the swarm**. Phones must be on the same Wi-Fi as the hub laptop.
+3. Type a prompt and click **Start the show**. The dashboard goes full screen. The laptops paint 16
+   AI pictures, framed in the colour of the machine that made each one, while every machine,
+   phones included, builds the 4K picture. Each phone shows its own share of the picture.
+
+**Phones** opens the QR code on its own. From a terminal, `swarm imagine -n 16 "prompt"` sends the
+same AI job and saves the pictures in `swarm-images`.
 
 ### Heavy work and load from a terminal
 
@@ -266,7 +284,7 @@ window, or pressing Ctrl+C where `swarm open` runs, closes the app.
   computer. Render's free plan forgets jobs when it restarts; machines rejoin by themselves.
 
 Ports on a self-hosted hub: TCP 7340 (hub), UDP 7339 (announcements), TCP 7342 on machines that
-host apps (direct app links). The dashboard is also on `http://127.0.0.1:7349` on the hub machine.
+host apps (direct app links), TCP 7343 on the hub for phones (plain HTTP, LAN only). The dashboard is also on `http://127.0.0.1:7349` on the hub machine.
 
 ## Security
 
@@ -286,6 +304,13 @@ host apps (direct app links). The dashboard is also on `http://127.0.0.1:7349` o
   and a machine on battery takes no new tasks unless joined with `--battery`.
 - A task that dies with its machine is given to another one. A machine that returns results the
   others disagree with on `--verify` jobs gets strikes and, after two, no more work.
+- Phones join with their own code from the QR, which works for two hours. A phone's pass only
+  works on the phone port (7343), which offers nothing but its page and the three calls a phone
+  needs: it can take strips of the built-in picture and hand them back, and cannot see jobs, files
+  or other machines, submit work, or claim more cores than it said when it joined. Phones talk
+  plain HTTP, because they cannot trust the hub's own certificate: keep the hub on a network you
+  trust. Without phones, start SWARM AI with `DCN_PHONE_ADDR=127.0.0.1:7343` to keep that port off
+  the network.
 - Remote apps run as the user who runs SWARM AI on that machine. Use `--no-apps` on machines that
   should only run jobs.
 

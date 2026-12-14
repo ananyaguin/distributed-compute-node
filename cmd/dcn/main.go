@@ -72,6 +72,9 @@ Other:
   swarm app                     the desktop app: tray icon and window (what the installers start)
   swarm info                    what this machine offers
   swarm demo [--out pic.png]    paint a fractal picture on every machine of the swarm
+  swarm imagine [-n 16] "prompt"
+                                AI pictures of a prompt, painted by every machine set up for it
+  swarm setup-ai                set this machine up for AI pictures (Python and a 2.5 GB model)
   swarm stress [--cpu 100] [--mem 1G] [--time 1m]
                                 keep this machine busy, like a heavy program (for demos)
   swarm version
@@ -112,6 +115,10 @@ func main() {
 		err = cmdCompute(args)
 	case "demo":
 		err = cmdDemo(args)
+	case "imagine":
+		err = cmdImagine(args)
+	case "setup-ai":
+		err = cmdSetupAI(args)
 	case "stress":
 		err = cmdStress(args)
 	case "icons":
@@ -512,6 +519,10 @@ func runNode(ctx context.Context, a access, hold func(onBattery bool) bool, live
 		a.CPUShare = 75
 	}
 	tools := hwinfo.Tools()
+	if t, ok := imagegenTool(); ok {
+		tools = append(tools, t)
+		a.AllowRead = append(a.AllowRead, imagineDir()) // tasks read the model and the Python packages
+	}
 	info := hwinfo.Static(a.Name, a.CPUShare, tools)
 	info.Version = hub.Version
 	for _, t := range tools {
@@ -529,6 +540,7 @@ func runNode(ctx context.Context, a access, hold func(onBattery bool) bool, live
 		Paused: func() bool { return hold(info.OnBattery) },
 		Exec: func(ctx context.Context, sp sandbox.Spec) (int, error) {
 			sp.AllowRead = append(sp.AllowRead, a.AllowRead...)
+			sp.Env = append(sp.Env, "DCN_IMAGEGEN="+imagineDir())
 			return sandbox.Run(ctx, sp)
 		},
 		Logf: log.Printf,
@@ -599,7 +611,11 @@ func cmdInvite(args []string) error {
 }
 
 func cmdInfo() error {
-	info := hwinfo.Static("", 75, hwinfo.Tools())
+	tools := hwinfo.Tools()
+	if t, ok := imagegenTool(); ok {
+		tools = append(tools, t)
+	}
+	info := hwinfo.Static("", 75, tools)
 	hwinfo.Refresh(&info)
 	b, _ := json.MarshalIndent(info, "", "  ")
 	fmt.Println(string(b))
