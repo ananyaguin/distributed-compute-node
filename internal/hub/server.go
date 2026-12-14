@@ -21,7 +21,7 @@ import (
 	"dcn/internal/blob"
 )
 
-const Version = "0.1.0"
+var Version = "0.1.0" // set by the build: -ldflags "-X dcn/internal/hub.Version=..."
 
 type Config struct {
 	Dir         string

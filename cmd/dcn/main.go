@@ -32,6 +32,7 @@ import (
 	"dcn/internal/hwinfo"
 	"dcn/internal/node"
 	"dcn/internal/sandbox"
+	"dcn/internal/service"
 	"dcn/internal/tlsutil"
 	"dcn/internal/tunnel"
 	"dcn/internal/web"
@@ -64,6 +65,8 @@ Other:
   dcn hub                     run only the hub (no work on this machine)
   dcn hub --plain             a hub on a hosting service (Render), for machines on any network
   dcn connect <url>           manage a hosted hub from here (needs DCN_SECRET)
+  dcn service install         start at every login (dcn up on the hub machine, else dcn node)
+  dcn service remove          stop starting at login
   dcn info                    what this machine offers
   dcn version
 
@@ -97,6 +100,8 @@ func main() {
 		err = cmdCancel(args)
 	case "invite":
 		err = cmdInvite(args)
+	case "service":
+		err = cmdService(args)
 	case "connect":
 		err = cmdConnect(args)
 	case "dashboard":
@@ -504,5 +509,30 @@ func cmdInfo() error {
 	hwinfo.Refresh(&info)
 	b, _ := json.MarshalIndent(info, "", "  ")
 	fmt.Println(string(b))
+	return nil
+}
+
+func cmdService(args []string) error {
+	if len(args) != 1 || (args[0] != "install" && args[0] != "remove") {
+		return errors.New("usage: dcn service install | remove")
+	}
+	if args[0] == "remove" {
+		if err := service.Remove(); err != nil {
+			return err
+		}
+		fmt.Println("dcn no longer starts at login")
+		return nil
+	}
+	run := []string{"node"}
+	if _, err := os.Stat(filepath.Join(home(), "hub", "secret")); err == nil {
+		run = []string{"up"} // this machine is the hub
+	} else if _, err := os.Stat(nodeFile()); err != nil {
+		return errors.New("join a cluster first (dcn join <code>), or start a hub (dcn up)")
+	}
+	msg, err := service.Install(run)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("dcn %s now starts at every login: %s\n", run[0], msg)
 	return nil
 }
