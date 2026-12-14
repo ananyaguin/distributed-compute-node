@@ -37,18 +37,27 @@ The hub learns from every task it hands out, and acts on what it learns:
 - **Owner first.** Every machine reports its CPU use every three seconds. When its owner opens a
   heavy program, the swarm gives that machine only the cores the owner leaves free and sends the
   rest of the work to the others; when the owner is done, it takes the machine back.
+- **Straggler detection.** A running task that has taken more than three times the job's usual
+  time is flagged with its machine, a sign that machine is hot or busy.
+- **What if.** While a job runs, the swarm works out how much sooner it would end with one more
+  machine like its best one.
 - **Swarm intelligence panel.** The dashboard says in plain words what all this means right now:
   which machine is fastest, when a job will end, how much faster than one core it ran, what is
-  idle, paused or failing.
+  idle, paused, slow or failing.
 
 ## What you see
 
-- **Coordinator dashboard:** a live map where tasks fly from the hub to each machine and results
-  fly back in that machine's colour; around each machine, one ring for its tasks and one for its
-  real CPU use (the owner's share in grey). A job mosaic shows every task of the running job as a
-  tile in the colour of the machine running it. Per-machine CPU lines, a throughput chart, live
-  events ("PC-0118's owner needs the CPU: the swarm gives it 2 cores now") and **Present**, a full
-  screen view for a projector.
+Both windows fit on one screen, with no scrolling, so two laptops side by side show everything.
+
+- **Coordinator dashboard:** key numbers on top (machines, cores, tasks per minute, speedup,
+  predicted finish, compute delivered). Below them, a live map where tasks fly from the hub to each
+  machine and results fly back in that machine's colour, with one ring for its tasks and one for
+  its real CPU use (the owner's share in grey). In the middle, the job on stage: the 4K picture
+  fills in strip by strip, each strip scanning in the colour of the machine computing it (other
+  jobs show a mosaic of tiles), and a progress chart with the predicted finish as a dashed line.
+  On the right, the swarm intelligence panel and live events. Along the bottom, one card per
+  machine with its CPU over the last minutes. Jobs and machines open in side drawers; **Present**
+  is a full screen view for a projector.
 - **Every member's window:** work flowing in from the hub, tasks orbiting the machine while they
   run, gauges for CPU, memory and cores in use, the owner's programs against the swarm's tasks,
   three minutes of CPU history, what this machine has given, and the other machines of the group.
@@ -59,38 +68,42 @@ The hub learns from every task it hands out, and acts on what it learns:
 2. On the one you present from, open SWARM AI and click **Start a new group**. Click
    **Add a machine**, and on each other computer choose **Join a group** and paste the code.
 3. Plug the laptops in, or tick **Keep working on battery** on each.
-4. On the dashboard, click **Demo**:
+4. On the dashboard, click **Run a demo**:
+   - **4K picture**: a 3840x2160 fractal in 120 strips, about 20 CPU-minutes of work. It is built
+     into SWARM AI, so it runs on every system with nothing else installed. Watch the picture fill
+     in, strip by strip, in the colours of the machines computing it.
    - **Burst**: 200 tasks fan out to every core and come back; the throughput chart climbs.
    - **Heavy compute**: 48 prime-counting tasks. The swarm learns which machine is fastest, shows
      a predicted finish, and reports the speedup when it ends.
    - **Failover drill** (while Heavy compute runs): the busiest machine is taken out for 15
      seconds. It finishes what it holds and the rest of the queue flows to the others.
-5. For a real workload, run `python3 demo/render.py` on the hub: it renders a 4K fractal image
-   in 120 strips across every machine (about 2,400 CPU-seconds of work) and stitches them into
-   `render.png`. Watch the dashboard while it runs.
+5. From a terminal on the hub, `swarm demo` runs the same 4K picture and saves it as
+   `swarm-demo.png`, then prints how much faster than one core it was (`--quick` for a lighter
+   one). The commands for each system are below.
 6. **Owner comes back:** while Heavy compute or the render runs, type `swarm stress` on the other
    computer (or run `stress.py`, below). Its CPU ring fills grey, the events say the swarm backs
    off, its tiles stop appearing in the mosaic, and the work flows to the other machines. When
    stress ends after a minute, the swarm takes the machine back.
 7. Press **Present** for the projector, and switch **Light** or **Dark** to suit the room.
 
-### Loading a machine for the demo
+### Heavy work and load from a terminal
 
-`swarm stress` comes with SWARM AI on every system: it keeps all cores and 1 GB of memory busy for
+`swarm demo` sends the 4K picture to the whole group. `swarm stress` comes with SWARM AI on every system: it keeps all cores and 1 GB of memory busy for
 a minute (`--cpu 50 --mem 2G --time 2m` to change that; Ctrl+C stops it). Where the `swarm`
 command is:
 
 | System | Command |
 |---|---|
-| Linux | `swarm stress` |
-| Windows (PowerShell) | `& "$env:LOCALAPPDATA\Programs\SWARM AI\swarm.exe" stress` |
-| macOS (Terminal) | `"/Applications/SWARM AI.app/Contents/MacOS/swarm-$(uname -m)" stress` |
+| Linux | `swarm demo`, `swarm stress` |
+| Windows (PowerShell) | `& "$env:LOCALAPPDATA\Programs\SWARM AI\swarm.exe" demo` (or `stress`) |
+| macOS (Terminal) | `"/Applications/SWARM AI.app/Contents/MacOS/swarm-$(uname -m)" demo` (or `stress`) |
 
 On a computer without SWARM AI, the same with Python 3:
 [stress.py](https://raw.githubusercontent.com/ananyaguin/distributed-compute-node/main/demo/stress.py)
-(save it, then `python3 stress.py`, or `python stress.py` on Windows). The 4K render demo is
+(save it, then `python3 stress.py`, or `python stress.py` on Windows). A Python version of the
+picture,
 [render.py](https://raw.githubusercontent.com/ananyaguin/distributed-compute-node/main/demo/render.py),
-run on the coordinator: `python3 render.py`.
+runs on the coordinator with `python3 render.py`.
 
 For real failover, close the lid of one laptop (or quit SWARM AI on it) in the middle of a job:
 about 30 seconds later its unfinished tasks run on the others, and every result still arrives
