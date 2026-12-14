@@ -665,9 +665,9 @@ func (s *State) view(j *Job, withTasks bool) api.JobView {
 				tv.Tries = append(tv.Tries, tr)
 			}
 			if t.Lease != nil {
-				tv.Node = s.nameOf(t.Lease.Node)
+				tv.Node, tv.NodeID = s.nameOf(t.Lease.Node), t.Lease.Node
 			} else if t.DoneBy != "" {
-				tv.Node = s.nameOf(t.DoneBy)
+				tv.Node, tv.NodeID = s.nameOf(t.DoneBy), t.DoneBy
 			}
 			v.Tasks = append(v.Tasks, tv)
 		}

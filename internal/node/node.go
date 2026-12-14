@@ -74,9 +74,11 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	os.RemoveAll(filepath.Join(cfg.Dir, "tasks")) // left over from a crash
 	connected := false
+	owner := 0
 	for ctx.Err() == nil {
 		req := api.PollRequest{Info: cfg.Info(), Running: w.held(), Sessions: w.sessionStatuses()}
-		req.Info.OwnerPct = ownerLoad(req.Info.CPUPct, req.Info.Cores, len(req.Running))
+		owner = steady(owner, ownerLoad(req.Info.CPUPct, req.Info.Cores, len(req.Running)))
+		req.Info.OwnerPct = owner
 		if cfg.Paused != nil {
 			req.Paused = cfg.Paused()
 		}
@@ -130,6 +132,16 @@ func ownerLoad(cpuPct, cores, tasks int) int {
 		return 0
 	}
 	return max(0, min(100, cpuPct-tasks*100/cores))
+}
+
+// steady smooths the owner's load over a few reports and ignores the small changes that come
+// from measuring, so a machine is not taken back and forth.
+func steady(prev, now int) int {
+	v := (prev + now + 1) / 2
+	if v < 15 {
+		return 0
+	}
+	return v
 }
 
 func sleep(ctx context.Context, d time.Duration) {

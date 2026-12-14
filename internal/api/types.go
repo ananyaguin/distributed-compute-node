@@ -143,6 +143,7 @@ type TaskView struct {
 	State   string  `json:"state"`
 	Attempt int     `json:"attempt"`
 	Node    string  `json:"node,omitempty"`
+	NodeID  string  `json:"nodeID,omitempty"`
 	Result  *Result `json:"result,omitempty"`
 	Copies  int     `json:"copies,omitempty"`
 	Tries   []Try   `json:"tries,omitempty"`

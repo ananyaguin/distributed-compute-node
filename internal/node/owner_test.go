@@ -15,3 +15,19 @@ func TestOwnerLoadLeavesOutSwarmTasks(t *testing.T) {
 		}
 	}
 }
+
+func TestSteadyOwnerIgnoresNoise(t *testing.T) {
+	if got := steady(0, 12); got != 0 {
+		t.Errorf("small blip: %d, want 0", got)
+	}
+	got := 0
+	for range 4 {
+		got = steady(got, 60)
+	}
+	if got < 50 || got > 60 {
+		t.Errorf("owner keeps using 60%%: settles at %d", got)
+	}
+	if got = steady(got, 0); got == 0 {
+		t.Errorf("one quiet sample drops the owner at once")
+	}
+}
