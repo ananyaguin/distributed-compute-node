@@ -17,6 +17,7 @@ import (
 	"dcn/internal/blob"
 	"dcn/internal/client"
 	"dcn/internal/sandbox"
+	"dcn/internal/tunnel"
 )
 
 type Config struct {
@@ -30,7 +31,9 @@ type Config struct {
 	RetryEvery  time.Duration
 	PollWait    time.Duration
 	Logf        func(format string, a ...any)
-	OnClient    func(*client.Client) // lets LAN discovery update the hub address
+	OnClient    func(*client.Client)                                // lets LAN discovery update the hub address
+	StartApp    func(ctx context.Context, app string) (*App, error) // remote apps; nil = none
+	Tunnel      *tunnel.Server
 }
 
 type running struct {
@@ -45,6 +48,7 @@ type worker struct {
 	cache blob.Store
 	mu    sync.Mutex
 	runs  map[string]*running
+	sess  map[string]*session
 	wg    sync.WaitGroup
 }
 
@@ -63,14 +67,14 @@ func Run(ctx context.Context, cfg Config) error {
 	if cfg.Logf == nil {
 		cfg.Logf = func(string, ...any) {}
 	}
-	w := &worker{cfg: cfg, c: client.New(cfg.HubURLs, cfg.Fingerprint, cfg.Token), cache: blob.Store{Dir: filepath.Join(cfg.Dir, "cache")}, runs: map[string]*running{}}
+	w := &worker{cfg: cfg, c: client.New(cfg.HubURLs, cfg.Fingerprint, cfg.Token), cache: blob.Store{Dir: filepath.Join(cfg.Dir, "cache")}, runs: map[string]*running{}, sess: map[string]*session{}}
 	if cfg.OnClient != nil {
 		cfg.OnClient(w.c)
 	}
 	os.RemoveAll(filepath.Join(cfg.Dir, "tasks")) // left over from a crash
 	connected := false
 	for ctx.Err() == nil {
-		req := api.PollRequest{Info: cfg.Info(), Running: w.held()}
+		req := api.PollRequest{Info: cfg.Info(), Running: w.held(), Sessions: w.sessionStatuses()}
 		if cfg.Paused != nil {
 			req.Paused = cfg.Paused()
 		}
@@ -90,8 +94,18 @@ func Run(ctx context.Context, cfg Config) error {
 			cfg.Logf("connected to the hub at %s", w.c.URL())
 			connected = true
 		}
+		w.forgetEnded(req.Sessions)
 		for _, id := range resp.Abort {
 			w.abort(id)
+		}
+		for _, id := range resp.End {
+			w.endSession(id)
+		}
+		for _, st := range resp.Sessions {
+			w.startSession(ctx, st)
+		}
+		for _, r := range resp.Relays {
+			w.relay(ctx, r)
 		}
 		for _, a := range resp.Tasks {
 			w.start(ctx, a)

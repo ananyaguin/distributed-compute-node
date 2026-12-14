@@ -81,17 +81,19 @@ type Node struct {
 }
 
 type State struct {
-	NewID func() string
-	Lease time.Duration // lease length; LeaseTTL unless a test shortens it
-	Rev   int           // bumped when Tick changes something, so the server can wake waiting machines
-	seq   int
-	nodes map[string]*Node
-	jobs  []*Job
-	byID  map[string]*Job
+	sessions map[string]*Session
+	sseq     int
+	NewID    func() string
+	Lease    time.Duration // lease length; LeaseTTL unless a test shortens it
+	Rev      int           // bumped when Tick changes something, so the server can wake waiting machines
+	seq      int
+	nodes    map[string]*Node
+	jobs     []*Job
+	byID     map[string]*Job
 }
 
 func New() *State {
-	return &State{NewID: randomID, Lease: LeaseTTL, nodes: map[string]*Node{}, byID: map[string]*Job{}}
+	return &State{NewID: randomID, Lease: LeaseTTL, nodes: map[string]*Node{}, byID: map[string]*Job{}, sessions: map[string]*Session{}}
 }
 
 func randomID() string {
@@ -335,6 +337,7 @@ func (s *State) Poll(id string, req api.PollRequest, now time.Time) api.PollResp
 			s.lose(t, now, "the machine no longer had it (restarted?)")
 		}
 	})
+	s.pollSessions(n, req.Sessions, &resp)
 	resp.Paused = n.Paused
 	if n.Paused || n.Quarantined || req.Paused {
 		return resp
@@ -514,6 +517,7 @@ func (s *State) settle(t *Task, now time.Time) {
 
 // Tick expires leases and settles verified tasks nobody is left to check.
 func (s *State) Tick(now time.Time) {
+	s.tickSessions(now)
 	for _, j := range s.jobs {
 		if j.Status != "running" {
 			continue

@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -15,10 +16,12 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
 	"dcn/internal/api"
+	"dcn/internal/apps"
 	"dcn/internal/auth"
 	"dcn/internal/client"
 	"dcn/internal/hub"
@@ -26,6 +29,7 @@ import (
 	"dcn/internal/node"
 	"dcn/internal/sandbox"
 	"dcn/internal/tlsutil"
+	"dcn/internal/tunnel"
 )
 
 const usage = `dcn links your machines into one private compute cluster.
@@ -42,7 +46,11 @@ Run work:
   dcn video --files 'clips/*.mov' [--gpu]                       ffmpeg to MP4
   dcn sweep train.py --values 0.1,0.01 [--gpu]                  a script per value
   dcn ocr --files 'scans/*.png' [--lang eng]                    Tesseract, merged text
-  dcn status [job]            machines and jobs, or one job in detail
+  dcn open <app> [--on machine]           run an app (chrome, code, idea...) on an idle
+                                          machine; its window shows here
+  dcn apps                    which machines offer which apps
+  dcn close <session>         close a remote app
+  dcn status [job]            machines, jobs and apps, or one job in detail
   dcn cancel <job>            stop a job
   dcn invite [-minutes 60]    a new join code (on the hub machine)
 
@@ -81,6 +89,12 @@ func main() {
 		err = cmdCancel(args)
 	case "invite":
 		err = cmdInvite(args)
+	case "open":
+		err = cmdOpen(args)
+	case "apps":
+		err = cmdApps()
+	case "close":
+		err = cmdClose(args)
 	case "info":
 		err = cmdInfo()
 	case "version", "-v", "--version":
@@ -118,6 +132,8 @@ type access struct {
 	CPUShare    int      `json:"cpuShare,omitempty"`
 	AllowRead   []string `json:"allowRead,omitempty"` // extra folders tasks may read
 	Battery     bool     `json:"battery,omitempty"`   // keep working on battery
+	NoApps      bool     `json:"noApps,omitempty"`    // do not open apps for other machines
+	TunnelPort  int      `json:"tunnelPort,omitempty"`
 }
 
 // workerFlags are the settings of a machine that works for the cluster.
@@ -125,10 +141,12 @@ func workerFlags(fs *flag.FlagSet) func(*access) {
 	name := fs.String("name", "", "this machine's name (default: host name)")
 	cpu := fs.Int("cpu", 75, "percent of this machine's cores to offer")
 	battery := fs.Bool("battery", false, "keep taking work while on battery")
+	noApps := fs.Bool("no-apps", false, "do not open apps (Chrome, IDEs) for other machines")
+	tport := fs.Int("tunnel-port", 7342, "port other machines use to reach apps opened here")
 	var read multi
 	fs.Var(&read, "allow-read", "folder tasks may read, e.g. a Python venv or tool folder (repeatable)")
 	return func(a *access) {
-		a.Name, a.CPUShare, a.Battery = *name, *cpu, *battery
+		a.Name, a.CPUShare, a.Battery, a.NoApps, a.TunnelPort = *name, *cpu, *battery, *noApps, *tport
 		for _, r := range read {
 			if abs, err := filepath.Abs(r); err == nil {
 				a.AllowRead = append(a.AllowRead, abs)
@@ -310,6 +328,7 @@ func runNode(ctx context.Context, a access) {
 		log.Printf("found GPU: %s", g.Name)
 	}
 	log.Printf("tasks are confined by: %s", sandbox.Level())
+	tun, start := hostApps(ctx, a, &info)
 	if !a.Battery {
 		log.Print("on battery this machine finishes its tasks but takes no new ones (--battery changes that)")
 	}
@@ -321,8 +340,47 @@ func runNode(ctx context.Context, a access) {
 			sp.AllowRead = append(sp.AllowRead, a.AllowRead...)
 			return sandbox.Run(ctx, sp)
 		},
-		Logf: log.Printf,
+		Logf:     log.Printf,
+		StartApp: start,
+		Tunnel:   tun,
 	})
+}
+
+// hostApps lets this machine open apps for others: it finds installed apps and a display server,
+// and listens for direct tunnel connections (the hub relay works without it).
+func hostApps(ctx context.Context, a access, info *api.NodeInfo) (*tunnel.Server, func(context.Context, string) (*node.App, error)) {
+	if a.NoApps {
+		return nil, nil
+	}
+	display := apps.Display()
+	info.Apps = apps.Installed() // reported even without a display, so `dcn open` can say what is missing
+	if display == "" {
+		log.Printf("not hosting apps: %s", apps.Why())
+		return nil, nil
+	}
+	info.Display = display
+	log.Printf("hosting apps through %s: %s", display, strings.Join(info.Apps, ", "))
+	tun := tunnel.NewServer()
+	dir := filepath.Join(home(), "node")
+	cert, err := tlsutil.LoadOrCreate(filepath.Join(dir, "tunnel"), tlsutil.LocalIPs())
+	if err == nil {
+		port := a.TunnelPort
+		if port == 0 {
+			port = 7342
+		}
+		ln, err := tls.Listen("tcp", fmt.Sprintf(":%d", port), cert.ServerConfig())
+		if err != nil {
+			log.Printf("no direct links for apps (apps still work through the hub): %v", err)
+		} else {
+			go func() { <-ctx.Done(); ln.Close() }()
+			go tun.Serve(ln)
+			info.TunnelFP = cert.Fingerprint
+			for _, ip := range tlsutil.LocalIPs() {
+				info.Addrs = append(info.Addrs, net.JoinHostPort(ip, strconv.Itoa(port)))
+			}
+		}
+	}
+	return tun, apps.Starter(display, filepath.Join(dir, "apps"))
 }
 
 func cmdInvite(args []string) error {

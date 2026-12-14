@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -42,6 +43,9 @@ type Server struct {
 	blobs   blob.Store
 	dirty   bool
 	changed chan struct{}
+
+	relayReq  map[string][]api.Relay   // node ID -> viewers waiting for it
+	relayWait map[string]chan net.Conn // conn ID -> the viewer's side
 }
 
 func NewServer(cfg Config) (*Server, error) {
@@ -66,7 +70,8 @@ func NewServer(cfg Config) (*Server, error) {
 	if err := os.MkdirAll(cfg.Dir, 0o700); err != nil {
 		return nil, err
 	}
-	s := &Server{cfg: cfg, st: New(), blobs: blob.Store{Dir: filepath.Join(cfg.Dir, "blobs")}, changed: make(chan struct{})}
+	s := &Server{cfg: cfg, st: New(), blobs: blob.Store{Dir: filepath.Join(cfg.Dir, "blobs")}, changed: make(chan struct{}),
+		relayReq: map[string][]api.Relay{}, relayWait: map[string]chan net.Conn{}}
 	s.st.Lease = cfg.Lease
 	if b, err := os.ReadFile(s.statePath()); err == nil {
 		if err := s.st.Restore(b); err != nil {
@@ -221,6 +226,11 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /api/nodes/{id}/{action}", s.wrap("admin", s.nodeAction))
 	m.HandleFunc("DELETE /api/nodes/{id}", s.wrap("admin", s.removeNode))
 	m.HandleFunc("POST /api/invite", s.wrap("admin", s.invite))
+	m.HandleFunc("POST /api/sessions", s.wrap("", s.openSession))
+	m.HandleFunc("GET /api/sessions", s.wrap("", s.sessions))
+	m.HandleFunc("GET /api/sessions/{id}", s.wrap("", s.session))
+	m.HandleFunc("DELETE /api/sessions/{id}", s.wrap("", s.closeSession))
+	m.HandleFunc("GET /api/relay/{id}", s.wrap("", s.relay))
 	if s.cfg.Web != nil {
 		m.Handle("/", s.cfg.Web)
 	}
@@ -261,10 +271,11 @@ func (s *Server) poll(w http.ResponseWriter, r *http.Request, u who) error {
 	s.mu.Lock()
 	for {
 		resp := s.st.Poll(u.id, req, s.cfg.Now())
+		resp.Relays, s.relayReq[u.id] = s.relayReq[u.id], nil
 		if len(resp.Tasks) > 0 || len(resp.Abort) > 0 {
 			s.notify()
 		}
-		if len(resp.Tasks) > 0 || len(resp.Abort) > 0 || !time.Now().Before(deadline) {
+		if len(resp.Tasks) > 0 || len(resp.Abort) > 0 || len(resp.Sessions) > 0 || len(resp.End) > 0 || len(resp.Relays) > 0 || !time.Now().Before(deadline) {
 			s.mu.Unlock()
 			writeJSON(w, 200, resp)
 			return nil

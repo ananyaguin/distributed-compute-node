@@ -22,6 +22,10 @@ type NodeInfo struct {
 	GPUs      []GPU             `json:"gpus,omitempty"`
 	Tools     map[string]string `json:"tools,omitempty"` // tool name -> version line
 	OnBattery bool              `json:"onBattery,omitempty"`
+	Apps      []string          `json:"apps,omitempty"`     // apps this machine can run for others
+	Display   string            `json:"display,omitempty"`  // how it shows them: xpra, rdp or vnc
+	Addrs     []string          `json:"addrs,omitempty"`    // host:port of its tunnel for direct links
+	TunnelFP  string            `json:"tunnelFP,omitempty"` // its tunnel certificate's fingerprint
 }
 
 // Needs is what one task of a job requires from a machine.
@@ -104,15 +108,19 @@ type JoinResponse struct {
 }
 
 type PollRequest struct {
-	Info    NodeInfo  `json:"info"`
-	Running []Running `json:"running"`
-	Paused  bool      `json:"paused,omitempty"` // paused on the machine itself (battery, local switch)
+	Info     NodeInfo        `json:"info"`
+	Running  []Running       `json:"running"`
+	Sessions []SessionStatus `json:"sessions,omitempty"`
+	Paused   bool            `json:"paused,omitempty"` // paused on the machine itself (battery, local switch)
 }
 
 type PollResponse struct {
-	Tasks  []Assignment `json:"tasks,omitempty"`
-	Abort  []string     `json:"abort,omitempty"`  // task IDs the node must stop
-	Paused bool         `json:"paused,omitempty"` // paused from the dashboard
+	Sessions []SessionStart `json:"sessions,omitempty"` // apps to start
+	End      []string       `json:"end,omitempty"`      // sessions to close
+	Relays   []Relay        `json:"relays,omitempty"`   // viewers waiting at the hub's relay
+	Tasks    []Assignment   `json:"tasks,omitempty"`
+	Abort    []string       `json:"abort,omitempty"`  // task IDs the node must stop
+	Paused   bool           `json:"paused,omitempty"` // paused from the dashboard
 }
 
 // Views for the dashboard and CLI.
@@ -160,4 +168,47 @@ type NodeView struct {
 	Done     int       `json:"done"`
 	Strikes  int       `json:"strikes,omitempty"`
 	LastSeen time.Time `json:"lastSeen"`
+}
+
+// Remote apps ("sessions"): an app runs on another machine and its window shows here.
+
+type SessionRequest struct {
+	App string `json:"app"`
+	On  string `json:"on,omitempty"` // machine name; empty = the best idle machine
+}
+
+type SessionStart struct {
+	ID    string `json:"id"`
+	App   string `json:"app"`
+	Token string `json:"token"`
+}
+
+// SessionStatus is a node's report on a session it runs.
+type SessionStatus struct {
+	ID      string `json:"id"`
+	State   string `json:"state"` // running, ended
+	Display string `json:"display,omitempty"`
+	Program string `json:"program,omitempty"` // RDP RemoteApp: the program's path on the worker
+	Error   string `json:"error,omitempty"`
+}
+
+type Relay struct {
+	Session string `json:"session"`
+	Conn    string `json:"conn"`
+}
+
+type SessionView struct {
+	ID          string    `json:"id"`
+	App         string    `json:"app"`
+	By          string    `json:"by"`
+	Node        string    `json:"node"` // machine name
+	NodeID      string    `json:"nodeId"`
+	State       string    `json:"state"` // starting, running, ending, ended
+	Display     string    `json:"display,omitempty"`
+	Program     string    `json:"program,omitempty"`
+	Error       string    `json:"error,omitempty"`
+	Addrs       []string  `json:"addrs,omitempty"`
+	Fingerprint string    `json:"fingerprint,omitempty"`
+	Token       string    `json:"token,omitempty"`
+	Created     time.Time `json:"created"`
 }

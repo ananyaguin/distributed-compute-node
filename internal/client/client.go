@@ -304,3 +304,8 @@ func (c *Client) download(ctx context.Context, sha, dst string) error {
 	}
 	return os.Rename(tmp, dst)
 }
+
+func decodeLimited(resp *http.Response, v any) {
+	defer resp.Body.Close()
+	json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(v)
+}

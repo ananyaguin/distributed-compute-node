@@ -445,6 +445,7 @@ func cmdStatus(args []string) error {
 		fmt.Fprintf(w, "%s\t%s\t%s/%s\t%d\t%.1f GB\t%s\t%d\t%d\n", n.Info.Name, n.State, n.Info.OS, n.Info.Arch, n.Info.Cores, float64(n.Info.FreeMemMB)/1024, g, n.Running, n.Done)
 	}
 	w.Flush()
+	printSessions(c)
 	jobs, err := c.Jobs()
 	if err != nil {
 		return err
