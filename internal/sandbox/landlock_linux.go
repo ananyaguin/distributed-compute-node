@@ -85,7 +85,10 @@ type rules struct {
 var systemRead = []string{"/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32", "/etc", "/opt",
 	"/proc", "/sys", "/run", "/snap", "/var/lib/snapd", "/nix", "/gnu", "/var/lib/flatpak"}
 
-var systemWrite = []string{"/dev"} // /dev/null, /dev/shm, GPU devices
+// systemWrite: /dev for /dev/null, /dev/shm and GPU devices; /proc/self (resolved when the rule is
+// made, so it is the task's own /proc/<pid>) because CUDA writes there.
+// ponytail: children get no /proc write rule; a GPU program started by a task's child may fail.
+var systemWrite = []string{"/dev", "/proc/self"}
 
 type rulesetAttr struct {
 	fs, net uint64

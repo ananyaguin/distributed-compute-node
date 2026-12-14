@@ -284,7 +284,11 @@ func Expand(argv []string, it api.Item, dir string, shell bool, goos string) []s
 		q = func(s string) string { return quote(s, goos) }
 	}
 	// one pass, so an item value that itself contains "{out}" is not expanded again
-	sub := strings.NewReplacer("{item}", q(it.Value), "{id}", q(it.ID), "{file}", q(file), "{name}", q(name),
+	first, last, ok := strings.Cut(it.Value, "-") // a chunk of a range, e.g. frames 11-20
+	if !ok {
+		last = first
+	}
+	sub := strings.NewReplacer("{first}", q(first), "{last}", q(last), "{item}", q(it.Value), "{id}", q(it.ID), "{file}", q(file), "{name}", q(name),
 		"{out}", q(filepath.Join(dir, "out")), "{dir}", q(dir)).Replace
 	if !shell {
 		out := make([]string, len(argv))

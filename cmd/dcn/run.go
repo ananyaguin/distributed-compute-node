@@ -14,6 +14,7 @@ import (
 
 	"dcn/internal/api"
 	"dcn/internal/hub"
+	"dcn/internal/presets"
 )
 
 const runUsage = `usage: dcn run [flags] -- <command> [args]
@@ -45,13 +46,21 @@ type pending struct {
 // items builds a job's items from exactly one source. IDs become result folder names, so a value
 // that is not a safe, unique file name gets its position instead.
 func items(files []string, rng string, values []string) ([]pending, error) {
-	n := 0
-	for _, used := range []bool{len(files) > 0, rng != "", len(values) > 0} {
-		if used {
-			n++
+	return chunked(files, rng, values, 1)
+}
+
+// chunked is items, with a range cut into chunks of n (each item "first-last").
+func chunked(files []string, rng string, values []string, n int) ([]pending, error) {
+	if n < 1 {
+		n = 1
+	}
+	used := 0
+	for _, u := range []bool{len(files) > 0, rng != "", len(values) > 0} {
+		if u {
+			used++
 		}
 	}
-	if n != 1 {
+	if used != 1 {
 		return nil, errors.New("give the items with exactly one of --files, --range or --values")
 	}
 	var out []pending
@@ -81,8 +90,12 @@ func items(files []string, rng string, values []string) ([]pending, error) {
 		if hi-lo+1 > hub.MaxItems {
 			return nil, fmt.Errorf("--range %q: at most %d items", rng, hub.MaxItems)
 		}
-		for i := lo; i <= hi; i++ {
-			add(strconv.Itoa(i), strconv.Itoa(i), "")
+		for i := lo; i <= hi; i += n {
+			v := strconv.Itoa(i)
+			if n > 1 {
+				v += "-" + strconv.Itoa(min(i+n-1, hi))
+			}
+			add(v, v, "")
 		}
 	default:
 		for _, v := range values {
@@ -111,13 +124,67 @@ func expandGlobs(pats []string) ([]string, error) {
 			}
 		}
 	}
-	sort.Strings(out)
-	return out, nil
+	return naturalSort(out), nil
 }
 
-func cmdRun(args []string) error {
+// naturalSort orders names as people do: page2 before page10.
+func naturalSort(names []string) []string {
+	key := func(s string) []string {
+		var parts []string
+		for i := 0; i < len(s); {
+			j := i
+			digit := s[i] >= '0' && s[i] <= '9'
+			for j < len(s) && (s[j] >= '0' && s[j] <= '9') == digit {
+				j++
+			}
+			p := s[i:j]
+			if digit {
+				p = fmt.Sprintf("%020s", strings.TrimLeft(p, "0"))
+			}
+			parts = append(parts, p)
+			i = j
+		}
+		return parts
+	}
+	sort.SliceStable(names, func(a, b int) bool {
+		ka, kb := key(names[a]), key(names[b])
+		for i := 0; i < len(ka) && i < len(kb); i++ {
+			if ka[i] != kb[i] {
+				return ka[i] < kb[i]
+			}
+		}
+		return len(ka) < len(kb)
+	})
+	return names
+}
+
+var presetUsage = map[string]string{
+	"render": "usage: dcn render scene.blend --frames 1-250 [--chunk 10] [--gpu]\nRenders frames with Blender on every machine that has it; PNGs come back per chunk.\n\nFlags:\n",
+	"video":  "usage: dcn video --files 'clips/*.mov' [--gpu] [--args '-c:v libx265 -crf 26']\nTranscodes each file with ffmpeg (H.264, or NVENC with --gpu) into <name>.mp4.\n\nFlags:\n",
+	"sweep":  "usage: dcn sweep train.py --values 0.1,0.01,0.001 [--gpu]\nRuns `python3 train.py <value> <out folder>` once per value (or --range); whatever it writes to the out folder comes back.\n\nFlags:\n",
+	"ocr":    "usage: dcn ocr --files 'scans/*.png' [--lang eng+hin]\nReads each page with Tesseract; results include all.txt with every page in order.\n\nFlags:\n",
+}
+
+func cmdRun(preset string, args []string) error {
 	fs := flag.NewFlagSet("run", flag.ExitOnError)
-	fs.Usage = func() { fmt.Fprint(os.Stderr, runUsage); fs.PrintDefaults() }
+	fs.Usage = func() {
+		if u := presetUsage[preset]; u != "" {
+			fmt.Fprint(os.Stderr, u)
+		} else {
+			fmt.Fprint(os.Stderr, runUsage)
+		}
+		fs.PrintDefaults()
+	}
+	var input string
+	if preset == "render" || preset == "sweep" {
+		if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+			input, args = args[0], args[1:]
+		}
+	}
+	frames := fs.String("frames", "", "render: frames FIRST-LAST (same as --range)")
+	chunk := fs.Int("chunk", 1, "render: frames per task")
+	lang := fs.String("lang", "eng", "ocr: Tesseract languages, e.g. eng+hin")
+	ffArgs := fs.String("args", "", "video: ffmpeg output arguments instead of the default codec settings")
 	var files, with, values multi
 	fs.Var(&files, "files", "input files, one item each (glob; repeatable)")
 	fs.Var(&with, "with", "file every task gets, e.g. a .blend scene or a script (repeatable)")
@@ -138,7 +205,21 @@ func cmdRun(args []string) error {
 	detach := fs.Bool("detach", false, "submit and return; fetch results later with dcn status")
 	fs.Parse(args)
 	argv := fs.Args()
-	if len(argv) == 0 {
+	if preset != "" {
+		if input == "" && len(argv) > 0 {
+			input = argv[0]
+		}
+		argv = nil
+		if *frames != "" {
+			*rng = *frames
+		}
+		if input != "" {
+			if _, err := os.Stat(input); err != nil {
+				return err
+			}
+			with = append(multi{input}, with...)
+		}
+	} else if len(argv) == 0 {
 		fs.Usage()
 		return errors.New("no command given after --")
 	}
@@ -160,7 +241,7 @@ func cmdRun(args []string) error {
 	if err != nil {
 		return err
 	}
-	its, err := items(paths, *rng, values)
+	its, err := chunked(paths, *rng, values, *chunk)
 	if err != nil {
 		return err
 	}
@@ -172,8 +253,17 @@ func cmdRun(args []string) error {
 	defer stop()
 	sp := api.JobSpec{Name: *name, Argv: argv, Shell: *shell, Verify: *verify, Merge: *merge,
 		Needs: api.Needs{CPUs: *cpus, MemMB: *mem, GPU: *gpu, Net: *netOK}, TimeoutSec: int(timeout.Seconds())}
-	if sp.Name == "" {
-		sp.Name = filepath.Base(argv[0])
+	if preset != "" {
+		in := ""
+		if input != "" {
+			in = filepath.Base(input)
+		}
+		if err := presets.Apply(preset, presets.Options{Input: in, GPU: *gpu, Lang: *lang, Args: *ffArgs}, &sp); err != nil {
+			return err
+		}
+	}
+	if f := strings.Fields(sp.Argv[0]); sp.Name == "" && len(f) > 0 {
+		sp.Name = filepath.Base(f[0])
 	}
 	for _, t := range strings.Split(*needs, ",") {
 		if t = strings.TrimSpace(t); t != "" {
@@ -199,6 +289,13 @@ func cmdRun(args []string) error {
 		}
 		sp.Items = append(sp.Items, item)
 	}
+	if nodes, err := c.Nodes(); err == nil {
+		if m := missing(sp.Needs, nodes); m == "an online machine" {
+			fmt.Fprintln(os.Stderr, "note: no machine is online yet; the job waits until one joins")
+		} else if m != "" {
+			fmt.Fprintf(os.Stderr, "note: no online machine has %s yet; the job waits until one joins\n", m)
+		}
+	}
 	id, err := c.Submit(sp)
 	if err != nil {
 		return err
@@ -220,6 +317,40 @@ func cmdRun(args []string) error {
 		return err
 	}
 	return finish(c, v, *outDir)
+}
+
+// missing names what no online machine offers for these needs, or "" if some machine fits.
+func missing(n api.Needs, nodes []api.NodeView) string {
+	what := ""
+	for _, nd := range nodes {
+		if nd.State != "online" {
+			continue
+		}
+		lack := ""
+		for _, t := range n.Tools {
+			if _, ok := nd.Info.Tools[t]; !ok {
+				lack = t
+				break
+			}
+		}
+		if lack == "" && n.GPU && len(nd.Info.GPUs) == 0 {
+			lack = "a GPU"
+		}
+		if lack == "" {
+			return ""
+		}
+		what = lack
+	}
+	if what == "" && len(n.Tools) > 0 {
+		what = n.Tools[0]
+	}
+	if what == "" && n.GPU {
+		what = "a GPU"
+	}
+	if what == "" {
+		what = "an online machine"
+	}
+	return what
 }
 
 func progress(v api.JobView) string {

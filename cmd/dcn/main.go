@@ -38,6 +38,10 @@ On every other machine:
 
 Run work:
   dcn run [flags] -- <command> [args]    one task per item; see "dcn run -h"
+  dcn render scene.blend --frames 1-250 [--chunk 10] [--gpu]    Blender frames
+  dcn video --files 'clips/*.mov' [--gpu]                       ffmpeg to MP4
+  dcn sweep train.py --values 0.1,0.01 [--gpu]                  a script per value
+  dcn ocr --files 'scans/*.png' [--lang eng]                    Tesseract, merged text
   dcn status [job]            machines and jobs, or one job in detail
   dcn cancel <job>            stop a job
   dcn invite [-minutes 60]    a new join code (on the hub machine)
@@ -68,7 +72,9 @@ func main() {
 	case "node":
 		err = cmdNode(args)
 	case "run":
-		err = cmdRun(args)
+		err = cmdRun("", args)
+	case "render", "video", "sweep", "ocr":
+		err = cmdRun(cmd, args)
 	case "status":
 		err = cmdStatus(args)
 	case "cancel":

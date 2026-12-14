@@ -3,6 +3,8 @@ package main
 import (
 	"reflect"
 	"testing"
+
+	"dcn/internal/api"
 )
 
 func ids(its []pending) []string {
@@ -45,5 +47,32 @@ func TestFileItemsUseBaseNames(t *testing.T) {
 func TestNoItemSourceIsAnError(t *testing.T) {
 	if _, err := items(nil, "", nil); err == nil {
 		t.Fatal("empty job accepted")
+	}
+}
+
+func TestRangeChunks(t *testing.T) {
+	its, err := chunked(nil, "1-25", nil, 10)
+	if err != nil || !reflect.DeepEqual(ids(its), []string{"1-10=1-10", "11-20=11-20", "21-25=21-25"}) {
+		t.Fatalf("%v %v", ids(its), err)
+	}
+}
+
+func TestFilesInNaturalOrder(t *testing.T) {
+	got := naturalSort([]string{"p10.png", "p2.png", "p1.png", "a.png"})
+	if !reflect.DeepEqual(got, []string{"a.png", "p1.png", "p2.png", "p10.png"}) {
+		t.Fatal(got)
+	}
+}
+
+func TestMissingCapability(t *testing.T) {
+	nodes := []api.NodeView{{State: "online", Info: api.NodeInfo{Tools: map[string]string{"ffmpeg": "8"}}}}
+	if got := missing(api.Needs{Tools: []string{"blender"}}, nodes); got != "blender" {
+		t.Fatalf("got %q", got)
+	}
+	if got := missing(api.Needs{Tools: []string{"ffmpeg"}, GPU: true}, nodes); got != "a GPU" {
+		t.Fatalf("got %q", got)
+	}
+	if got := missing(api.Needs{Tools: []string{"ffmpeg"}}, nodes); got != "" {
+		t.Fatalf("got %q", got)
 	}
 }

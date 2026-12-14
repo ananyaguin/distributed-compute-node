@@ -112,3 +112,27 @@ func TestToolsAndSystemLibrariesStillWork(t *testing.T) {
 		t.Fatalf("exit %d %v %q", code, err, out)
 	}
 }
+
+// CUDA (and so NVENC, PyTorch, Blender's GPU render) writes to the process's own /proc entries.
+func TestTaskCanWriteItsOwnProcEntries(t *testing.T) {
+	needLandlock(t, 1)
+	code, out, err := run(t, Spec{Argv: []string{"sh", "-c", "echo dcn-task > /proc/$$/comm && cat /proc/$$/comm"}})
+	if code != 0 || !strings.Contains(out, "dcn-task") {
+		t.Fatalf("exit %d %v %q", code, err, out)
+	}
+}
+
+func TestGPUEncoderWorksInside(t *testing.T) {
+	needLandlock(t, 1)
+	if _, err := exec.LookPath("nvidia-smi"); err != nil {
+		t.Skip("no NVIDIA GPU")
+	}
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("no ffmpeg")
+	}
+	dir := t.TempDir()
+	code, out, err := run(t, Spec{Dir: dir, Argv: []string{"ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=10", "-t", "1", "-c:v", "h264_nvenc", filepath.Join(dir, "o.mp4")}})
+	if code != 0 {
+		t.Fatalf("exit %d %v %q", code, err, out)
+	}
+}

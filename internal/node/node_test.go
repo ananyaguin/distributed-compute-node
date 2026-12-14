@@ -28,3 +28,14 @@ func TestExpandQuotesForTheShell(t *testing.T) {
 		t.Fatalf("windows %q", win)
 	}
 }
+
+func TestExpandFirstAndLastOfAChunk(t *testing.T) {
+	got := Expand([]string{"-s", "{first}", "-e", "{last}"}, api.Item{Value: "11-20"}, "/t", false, "linux")
+	if !reflect.DeepEqual(got, []string{"-s", "11", "-e", "20"}) {
+		t.Fatalf("%q", got)
+	}
+	one := Expand([]string{"{first}-{last}"}, api.Item{Value: "7"}, "/t", false, "linux")
+	if one[0] != "7-7" {
+		t.Fatal(one)
+	}
+}
