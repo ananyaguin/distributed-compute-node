@@ -65,7 +65,7 @@ func Run(ctx context.Context, sp Spec) (int, error) {
 	if err != nil {
 		return -1, err
 	}
-	cmd.Dir, cmd.Env = sp.Dir, env(sp)
+	cmd.Dir, cmd.Env = sp.Dir, append(cmd.Env, env(sp)...)
 	if sp.Stdout != nil {
 		cmd.Stdout, cmd.Stderr = sp.Stdout, sp.Stdout
 	}

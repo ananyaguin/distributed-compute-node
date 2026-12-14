@@ -1,6 +1,8 @@
 package sandbox
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,7 +11,28 @@ import (
 	"time"
 )
 
-func command(sp Spec) (*exec.Cmd, error) { return exec.Command(sp.Argv[0], sp.Argv[1:]...), nil }
+// command starts this program again as the launcher (see landlock_linux.go), which confines
+// itself and then becomes the task.
+func command(sp Spec) (*exec.Cmd, error) {
+	if landlockABI() == 0 {
+		return exec.Command(sp.Argv[0], sp.Argv[1:]...), nil
+	}
+	exe := lookPath(sp.Argv[0])
+	if !filepath.IsAbs(exe) {
+		return nil, fmt.Errorf("program %q not found", sp.Argv[0])
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	r := rules{Exe: exe, Net: sp.Net, Write: []string{sp.Dir},
+		Read: append([]string{filepath.Dir(exe)}, sp.AllowRead...)}
+	b, _ := json.Marshal(r)
+	cmd := exec.Command(self, sp.Argv...)
+	cmd.Args[0] = sp.Argv[0]
+	cmd.Env = []string{envKey + "=" + string(b)} // env() adds the rest in Run
+	return cmd, nil
+}
 
 // watchMemory sums the resident memory of the task's process group every second.
 func watchMemory(pid, mb int, over chan struct{}) func() {

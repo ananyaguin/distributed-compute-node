@@ -24,6 +24,7 @@ import (
 	"dcn/internal/hub"
 	"dcn/internal/hwinfo"
 	"dcn/internal/node"
+	"dcn/internal/sandbox"
 	"dcn/internal/tlsutil"
 )
 
@@ -109,6 +110,25 @@ type access struct {
 	HubID       string   `json:"hubID"`
 	Name        string   `json:"name,omitempty"`
 	CPUShare    int      `json:"cpuShare,omitempty"`
+	AllowRead   []string `json:"allowRead,omitempty"` // extra folders tasks may read
+	Battery     bool     `json:"battery,omitempty"`   // keep working on battery
+}
+
+// workerFlags are the settings of a machine that works for the cluster.
+func workerFlags(fs *flag.FlagSet) func(*access) {
+	name := fs.String("name", "", "this machine's name (default: host name)")
+	cpu := fs.Int("cpu", 75, "percent of this machine's cores to offer")
+	battery := fs.Bool("battery", false, "keep taking work while on battery")
+	var read multi
+	fs.Var(&read, "allow-read", "folder tasks may read, e.g. a Python venv or tool folder (repeatable)")
+	return func(a *access) {
+		a.Name, a.CPUShare, a.Battery = *name, *cpu, *battery
+		for _, r := range read {
+			if abs, err := filepath.Abs(r); err == nil {
+				a.AllowRead = append(a.AllowRead, abs)
+			}
+		}
+	}
 }
 
 func save(path string, v any) error {
@@ -163,8 +183,7 @@ func loadSecret(dir string) (auth.Secret, error) {
 func cmdHub(args []string, withNode bool) error {
 	fs := flag.NewFlagSet("hub", flag.ExitOnError)
 	addr := fs.String("addr", ":7340", "address to listen on")
-	name := fs.String("name", "", "this machine's name (default: host name)")
-	cpu := fs.Int("cpu", 75, "percent of this machine's cores to offer (with dcn up)")
+	worker := workerFlags(fs)
 	fs.Parse(args)
 	dir := filepath.Join(home(), "hub")
 	secret, err := loadSecret(dir)
@@ -216,7 +235,8 @@ func cmdHub(args []string, withNode bool) error {
 	if withNode {
 		go func() {
 			defer close(done)
-			a := access{URLs: local, Fingerprint: cert.Fingerprint, Token: secret.NodeToken("local"), HubID: secret.HubID(), Name: *name, CPUShare: *cpu}
+			a := access{URLs: local, Fingerprint: cert.Fingerprint, Token: secret.NodeToken("local"), HubID: secret.HubID()}
+			worker(&a)
 			runNode(ctx, a)
 		}()
 	} else {
@@ -232,8 +252,7 @@ func cmdHub(args []string, withNode bool) error {
 
 func cmdJoin(args []string) error {
 	fs := flag.NewFlagSet("join", flag.ExitOnError)
-	name := fs.String("name", "", "this machine's name (default: host name)")
-	cpu := fs.Int("cpu", 75, "percent of this machine's cores to offer")
+	worker := workerFlags(fs)
 	fs.Parse(args)
 	if fs.NArg() != 1 {
 		return errors.New("usage: dcn join <code>")
@@ -242,12 +261,14 @@ func cmdJoin(args []string) error {
 	if err != nil {
 		return err
 	}
-	info := hwinfo.Static(*name, *cpu, nil)
+	var a access
+	worker(&a)
+	info := hwinfo.Static(a.Name, a.CPUShare, nil)
 	res, err := client.New(j.URLs, j.Fingerprint, "").Join(j.Invite, info)
 	if err != nil {
 		return err
 	}
-	a := access{URLs: j.URLs, Fingerprint: j.Fingerprint, Token: res.Token, HubID: res.HubID, Name: *name, CPUShare: *cpu}
+	a.URLs, a.Fingerprint, a.Token, a.HubID = j.URLs, j.Fingerprint, res.Token, res.HubID
 	if err := save(nodeFile(), a); err != nil {
 		return err
 	}
@@ -282,9 +303,18 @@ func runNode(ctx context.Context, a access) {
 	for _, g := range info.GPUs {
 		log.Printf("found GPU: %s", g.Name)
 	}
+	log.Printf("tasks are confined by: %s", sandbox.Level())
+	if !a.Battery {
+		log.Print("on battery this machine finishes its tasks but takes no new ones (--battery changes that)")
+	}
 	node.Run(ctx, node.Config{
 		Dir: filepath.Join(home(), "node"), HubURLs: a.URLs, Fingerprint: a.Fingerprint, Token: a.Token,
-		Info: func() api.NodeInfo { hwinfo.Refresh(&info); return info },
+		Info:   func() api.NodeInfo { hwinfo.Refresh(&info); return info },
+		Paused: func() bool { return info.OnBattery && !a.Battery },
+		Exec: func(ctx context.Context, sp sandbox.Spec) (int, error) {
+			sp.AllowRead = append(sp.AllowRead, a.AllowRead...)
+			return sandbox.Run(ctx, sp)
+		},
 		Logf: log.Printf,
 	})
 }
