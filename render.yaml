@@ -1,0 +1,13 @@
+# A dcn hub on Render, for machines on different networks. Machines connect out to it, so none of
+# them needs an open port. The free plan forgets jobs when it restarts; machines rejoin by themselves.
+services:
+  - type: web
+    name: dcn-hub
+    runtime: go
+    plan: free
+    buildCommand: go build -o dcn ./cmd/dcn
+    startCommand: ./dcn hub --plain
+    healthCheckPath: /api/hub
+    envVars:
+      - key: DCN_SECRET
+        generateValue: true

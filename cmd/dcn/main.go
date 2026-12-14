@@ -12,7 +12,9 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"slices"
@@ -32,6 +34,7 @@ import (
 	"dcn/internal/sandbox"
 	"dcn/internal/tlsutil"
 	"dcn/internal/tunnel"
+	"dcn/internal/web"
 )
 
 const usage = `dcn links your machines into one private compute cluster.
@@ -55,9 +58,12 @@ Run work:
   dcn status [job]            machines, jobs and apps, or one job in detail
   dcn cancel <job>            stop a job
   dcn invite [-minutes 60]    a new join code (on the hub machine)
+  dcn dashboard               open the cluster's dashboard in a browser
 
 Other:
   dcn hub                     run only the hub (no work on this machine)
+  dcn hub --plain             a hub on a hosting service (Render), for machines on any network
+  dcn connect <url>           manage a hosted hub from here (needs DCN_SECRET)
   dcn info                    what this machine offers
   dcn version
 
@@ -91,6 +97,10 @@ func main() {
 		err = cmdCancel(args)
 	case "invite":
 		err = cmdInvite(args)
+	case "connect":
+		err = cmdConnect(args)
+	case "dashboard":
+		err = cmdDashboard()
 	case "open":
 		err = cmdOpen(args)
 	case "apps":
@@ -136,6 +146,7 @@ type access struct {
 	Battery     bool     `json:"battery,omitempty"`   // keep working on battery
 	NoApps      bool     `json:"noApps,omitempty"`    // do not open apps for other machines
 	TunnelPort  int      `json:"tunnelPort,omitempty"`
+	Dashboard   string   `json:"dashboard,omitempty"`
 }
 
 // workerFlags are the settings of a machine that works for the cluster.
@@ -209,9 +220,19 @@ func loadSecret(dir string) (auth.Secret, error) {
 func cmdHub(args []string, withNode bool) error {
 	fs := flag.NewFlagSet("hub", flag.ExitOnError)
 	addr := fs.String("addr", ":7340", "address to listen on")
+	plain := fs.Bool("plain", false, "serve plain HTTP behind a host's HTTPS (Render): listens on $PORT, secret from $DCN_SECRET")
+	public := fs.String("public-url", os.Getenv("RENDER_EXTERNAL_URL"), "with --plain: the hub's public https:// address")
 	worker := workerFlags(fs)
 	fs.Parse(args)
 	dir := filepath.Join(home(), "hub")
+	if *plain {
+		if os.Getenv("DCN_SECRET") == "" || *public == "" {
+			return errors.New("--plain needs DCN_SECRET set and --public-url (or RENDER_EXTERNAL_URL)")
+		}
+		if p := os.Getenv("PORT"); p != "" {
+			*addr = ":" + p
+		}
+	}
 	secret, err := loadSecret(dir)
 	if err != nil {
 		return err
@@ -221,50 +242,74 @@ func cmdHub(args []string, withNode bool) error {
 		return fmt.Errorf("cannot listen on %s (is a hub already running?): %w", *addr, err)
 	}
 	port := strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
-	ips := tlsutil.LocalIPs()
 	var urls []string
-	if host, _, _ := net.SplitHostPort(*addr); host != "" && host != "0.0.0.0" && host != "::" {
-		ips = []string{host} // bound to one address: only that one is reachable
+	var cert *tlsutil.Cert
+	if *plain {
+		urls = []string{strings.TrimRight(*public, "/")}
+	} else {
+		ips := tlsutil.LocalIPs()
+		if host, _, _ := net.SplitHostPort(*addr); host != "" && host != "0.0.0.0" && host != "::" {
+			ips = []string{host} // bound to one address: only that one is reachable
+		}
+		for _, ip := range ips {
+			urls = append(urls, "https://"+net.JoinHostPort(ip, port))
+		}
+		if cert, err = tlsutil.LoadOrCreate(dir, append([]string{"127.0.0.1"}, ips...)); err != nil {
+			return err
+		}
+		if len(urls) == 0 {
+			log.Print("no network address found: only this machine can reach the hub")
+			urls = []string{"https://127.0.0.1:" + port}
+		}
 	}
-	for _, ip := range ips {
-		urls = append(urls, "https://"+net.JoinHostPort(ip, port))
+	fp := ""
+	if cert != nil {
+		fp = cert.Fingerprint
 	}
-	cert, err := tlsutil.LoadOrCreate(dir, append([]string{"127.0.0.1"}, ips...))
+	srv, err := hub.NewServer(hub.Config{Dir: dir, Secret: secret, URLs: urls, Fingerprint: fp, Web: web.Handler()})
 	if err != nil {
-		return err
-	}
-	if len(urls) == 0 {
-		log.Print("no network address found: only this machine can reach the hub")
-		urls = []string{"https://127.0.0.1:" + port}
-	}
-	srv, err := hub.NewServer(hub.Config{Dir: dir, Secret: secret, URLs: urls, Fingerprint: cert.Fingerprint})
-	if err != nil {
-		return err
-	}
-	local := []string{"https://127.0.0.1:" + port}
-	if err := save(adminFile(), access{URLs: local, Fingerprint: cert.Fingerprint, Token: secret.AdminToken(), HubID: secret.HubID()}); err != nil {
 		return err
 	}
 	ctx, stop := signalContext()
 	defer stop()
 	go srv.Run(ctx)
-	if p, err := strconv.Atoi(port); err == nil {
-		go discover.Announce(ctx, secret.HubID(), p)
+	hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	serve := func() error { return hs.Serve(ln) }
+	local := []string{"https://127.0.0.1:" + port}
+	if cert != nil {
+		hs.TLSConfig = cert.ServerConfig()
+		serve = func() error { return hs.ServeTLS(ln, "", "") }
+		if p, err := strconv.Atoi(port); err == nil {
+			go discover.Announce(ctx, secret.HubID(), p)
+		}
+		// the dashboard for this machine's browser: plain HTTP on localhost only, so no certificate warning
+		dash := ""
+		if dl, err := net.Listen("tcp", "127.0.0.1:7349"); err == nil {
+			ds := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
+			go ds.Serve(dl)
+			go func() { <-ctx.Done(); ds.Close() }()
+			dash = "http://127.0.0.1:7349"
+		}
+		if err := save(adminFile(), access{URLs: local, Fingerprint: fp, Token: secret.AdminToken(), HubID: secret.HubID(), Dashboard: dash}); err != nil {
+			return err
+		}
 	}
-	hs := &http.Server{Handler: srv.Handler(), TLSConfig: cert.ServerConfig(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
-		if err := hs.ServeTLS(ln, "", ""); err != nil && err != http.ErrServerClosed {
+		if err := serve(); err != nil && err != http.ErrServerClosed {
 			log.Print(err)
 			stop()
 		}
 	}()
 	fmt.Printf("hub %s listening on %s\n\n", secret.HubID(), urls[0])
 	fmt.Printf("On each other machine run (code valid 1 hour, `dcn invite` makes another):\n\n  dcn join %s\n\n", srv.JoinCode(time.Hour))
+	if cert != nil {
+		fmt.Print("Dashboard: dcn dashboard\n\n")
+	}
 	done := make(chan struct{})
-	if withNode {
+	if withNode && cert != nil {
 		go func() {
 			defer close(done)
-			a := access{URLs: local, Fingerprint: cert.Fingerprint, Token: secret.NodeToken("local"), HubID: secret.HubID()}
+			a := access{URLs: local, Fingerprint: fp, Token: secret.NodeToken("local"), HubID: secret.HubID()}
 			worker(&a)
 			runNode(ctx, a)
 		}()
@@ -277,6 +322,48 @@ func cmdHub(args []string, withNode bool) error {
 	defer cancel()
 	hs.Shutdown(shut)
 	return srv.Close()
+}
+
+// cmdConnect makes this machine the admin of a hosted hub, using the hub's secret.
+func cmdConnect(args []string) error {
+	if len(args) != 1 || os.Getenv("DCN_SECRET") == "" {
+		return errors.New("usage: DCN_SECRET=<the hub's secret> dcn connect https://your-hub.onrender.com")
+	}
+	secret := auth.Secret(os.Getenv("DCN_SECRET"))
+	u := strings.TrimRight(args[0], "/")
+	c := client.New([]string{u}, "", secret.AdminToken())
+	if _, err := c.Nodes(); err != nil {
+		return fmt.Errorf("%s did not accept this secret: %w", u, err)
+	}
+	if err := save(adminFile(), access{URLs: []string{u}, Token: secret.AdminToken(), HubID: secret.HubID(), Dashboard: u}); err != nil {
+		return err
+	}
+	code, err := c.Invite(60)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("connected to hub %s as its admin.\n\nOn each machine that should work for it run:\n\n  dcn join %s\n", secret.HubID(), code)
+	return nil
+}
+
+func cmdDashboard() error {
+	var a access
+	if err := load(adminFile(), &a); err != nil {
+		if err := load(nodeFile(), &a); err != nil {
+			return errors.New("this machine is not in a cluster yet: run `dcn up` or `dcn join <code>`")
+		}
+	}
+	base := a.Dashboard
+	if base == "" {
+		base = a.URLs[0]
+	}
+	u := base + "/#token=" + url.QueryEscape(a.Token)
+	fmt.Println("dashboard:", base)
+	argv := apps.OpenURL(u)
+	if err := exec.Command(argv[0], argv[1:]...).Start(); err != nil {
+		fmt.Println("open this in a browser:", u)
+	}
+	return nil
 }
 
 func cmdJoin(args []string) error {

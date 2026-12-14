@@ -247,14 +247,15 @@ func Viewer(display, addr, program, app string) (*exec.Cmd, error) {
 		return nil, err
 	}
 	if argv[0] == "browser" {
-		argv = openURL(argv[1])
+		argv = OpenURL(argv[1])
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 	return cmd, cmd.Start()
 }
 
-func openURL(u string) []string {
+// OpenURL is the command that opens a web address in the default browser.
+func OpenURL(u string) []string {
 	switch runtime.GOOS {
 	case "windows":
 		return []string{"rundll32", "url.dll,FileProtocolHandler", u}

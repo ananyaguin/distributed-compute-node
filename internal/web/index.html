@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dcn cluster</title>
+<style>
+  :root { --bg: #f6f7f9; --card: #fff; --ink: #1d2330; --muted: #677086; --line: #e3e6ec; --accent: #2f6fde; --ok: #1f8a4c; --warn: #b7791f; --bad: #c0392b; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #14171c; --card: #1c2027; --ink: #e8ebf0; --muted: #9aa3b5; --line: #2c323c; --accent: #6b9cff; --ok: #4cc27f; --warn: #e0a84a; --bad: #ef6b5b; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--card); }
+  header h1 { font-size: 17px; margin: 0; }
+  header .sum { color: var(--muted); }
+  header .grow { flex: 1; }
+  main { max-width: 1180px; margin: 0 auto; padding: 20px 24px 60px; display: grid; gap: 20px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  tr:last-child td { border-bottom: none; }
+  .tag { display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 12px; background: var(--line); margin: 0 4px 3px 0; }
+  .online, .done, .running { color: var(--ok); } .offline, .canceled, .ended { color: var(--muted); } .paused, .starting, .verifying { color: var(--warn); } .failed, .quarantined { color: var(--bad); }
+  .bar { height: 7px; background: var(--line); border-radius: 4px; overflow: hidden; min-width: 120px; }
+  .bar span { display: block; height: 100%; background: var(--accent); }
+  .bar span.f { background: var(--bad); }
+  button { font: inherit; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  code, pre { font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; }
+  pre { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px; white-space: pre-wrap; word-break: break-all; margin: 8px 0 0; }
+  .muted { color: var(--muted); }
+  .empty { color: var(--muted); padding: 6px 0; }
+  #login { max-width: 520px; margin: 80px auto; }
+  input { font: inherit; width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+  .err { color: var(--bad); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<div id="login" hidden>
+  <section>
+    <h2>Sign in to this cluster</h2>
+    <p class="muted">Run <code>dcn dashboard</code> on the hub machine to open this page signed in, or paste a token from that command.</p>
+    <input id="tok" placeholder="token" autocomplete="off">
+    <p><button class="primary" id="go">Open</button> <span id="loginErr" class="err"></span></p>
+  </section>
+</div>
+<div id="app" hidden>
+  <header>
+    <h1>dcn cluster</h1>
+    <span class="sum" id="sum"></span>
+    <span class="grow"></span>
+    <button id="invite">Add a machine</button>
+    <button id="out">Sign out</button>
+  </header>
+  <main>
+    <section id="inviteBox" hidden>
+      <h2>Add a machine</h2>
+      <p class="muted">Run this on the new machine. The code works for one hour and for any number of machines.</p>
+      <pre id="inviteCode"></pre>
+      <p><button id="copy">Copy</button></p>
+    </section>
+    <section><h2>Machines</h2><div id="machines"></div></section>
+    <section><h2>Apps open on other machines</h2><div id="sessions"></div></section>
+    <section><h2>Jobs</h2><div id="jobs"></div></section>
+    <section id="detail" hidden><h2 id="detailTitle"></h2><div id="detailBody"></div></section>
+  </main>
+</div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let token = "";
+const m = location.hash.match(/token=([^&]+)/);
+if (m) { sessionStorage.setItem("dcnToken", decodeURIComponent(m[1])); history.replaceState(null, "", location.pathname); }
+token = sessionStorage.getItem("dcnToken") || "";
+const isAdmin = () => token.startsWith("a.");
+
+async function api(method, path, body) {
+  const r = await fetch(path, { method, headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  if (r.status === 401) { showLogin("That token is not valid for this cluster."); throw new Error("unauthorized"); }
+  if (!r.ok) { let e = r.statusText; try { e = (await r.json()).error || e; } catch (_) {} throw new Error(e); }
+  return r;
+}
+const getJSON = async (p) => (await api("GET", p)).json();
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const gb = (mb) => (mb / 1024).toFixed(1) + " GB";
+const ago = (t) => { const s = Math.round((Date.now() - new Date(t)) / 1000); return s < 60 ? s + "s ago" : s < 3600 ? Math.round(s / 60) + " min ago" : Math.round(s / 3600) + " h ago"; };
+
+function showLogin(err) { $("app").hidden = true; $("login").hidden = false; $("loginErr").textContent = err || ""; }
+$("go").onclick = () => { token = $("tok").value.trim(); sessionStorage.setItem("dcnToken", token); start(); };
+$("out").onclick = () => { sessionStorage.removeItem("dcnToken"); token = ""; showLogin(); };
+$("invite").onclick = async () => {
+  try { const r = await (await api("POST", "/api/invite", { minutes: 60 })).json(); $("inviteCode").textContent = "dcn join " + r.code; $("inviteBox").hidden = false; }
+  catch (e) { alert(e.message); }
+};
+$("copy").onclick = () => navigator.clipboard.writeText($("inviteCode").textContent);
+
+function machines(nodes) {
+  if (!nodes.length) return '<p class="empty">No machines yet. Use "Add a machine".</p>';
+  nodes.sort((a, b) => a.info.name.localeCompare(b.info.name));
+  let h = "<table><tr><th>Machine</th><th>State</th><th>System</th><th>CPU</th><th>Free memory</th><th>GPU</th><th>Tools and apps</th><th>Tasks</th><th></th></tr>";
+  for (const n of nodes) {
+    const i = n.info, tools = Object.keys(i.tools || {}).filter((t) => t !== "gpu" && t !== "nvidia-smi");
+    const act = isAdmin() ? (n.state === "paused" ? `<button data-node="${esc(n.id)}" data-act="resume">Resume</button>` : `<button data-node="${esc(n.id)}" data-act="pause">Pause</button>`) : "";
+    h += `<tr><td><b>${esc(i.name)}</b><div class="muted">seen ${ago(n.lastSeen)}</div></td><td class="${esc(n.state)}">${esc(n.state)}${n.strikes ? " (" + n.strikes + " strikes)" : ""}${i.onBattery ? '<div class="muted">on battery</div>' : ""}</td>
+      <td>${esc(i.os)}/${esc(i.arch)}</td><td>${i.cores} cores, ${i.cpuShare}% offered</td><td>${gb(i.freeMemMB)} of ${gb(i.memMB)}</td>
+      <td>${(i.gpus || []).map((g) => esc(g.name)).join("<br>") || '<span class="muted">none</span>'}</td>
+      <td>${tools.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}${(i.apps || []).length ? '<div class="muted">apps' + (i.display ? " via " + esc(i.display) : " (no display server)") + ": " + i.apps.map(esc).join(", ") + "</div>" : ""}</td>
+      <td>${n.running} running<div class="muted">${n.done} done</div></td><td>${act}</td></tr>`;
+  }
+  return h + "</table>";
+}
+
+function sessions(list) {
+  const open = list.filter((s) => s.state !== "ended");
+  if (!open.length) return '<p class="empty">None. Open one from any machine with <code>dcn open chrome</code> (or code, idea, firefox).</p>';
+  let h = "<table><tr><th>App</th><th>Runs on</th><th>Shown on</th><th>State</th><th>Opened</th><th></th></tr>";
+  for (const s of open) h += `<tr><td><b>${esc(s.app)}</b></td><td>${esc(s.node)}</td><td>${esc(s.by || "hub")}</td><td class="${esc(s.state)}">${esc(s.state)}</td><td>${ago(s.created)}</td><td><button data-close="${esc(s.id)}">Close</button></td></tr>`;
+  return h + "</table>";
+}
+
+function jobs(list) {
+  if (!list.length) return '<p class="empty">No jobs yet. Try <code>dcn ocr --files "scans/*.png"</code> or <code>dcn run --range 1-100 -- python3 work.py {item} {out}</code>.</p>';
+  let h = "<table><tr><th>Job</th><th>Status</th><th>Progress</th><th>By</th><th>Started</th><th></th></tr>";
+  for (const j of list) {
+    const c = j.counts || {}, done = c.done || 0, failed = c.failed || 0, t = j.total || 1;
+    const btn = j.status === "running" ? `<button data-cancel="${esc(j.id)}">Cancel</button>` : `<button data-zip="${esc(j.id)}">Download</button>`;
+    h += `<tr><td><a href="#" data-job="${esc(j.id)}">${esc(j.id)}</a> <b>${esc(j.name)}</b></td><td class="${esc(j.status)}">${esc(j.status)}</td>
+      <td><div class="bar"><span style="width:${(100 * done) / t}%"></span></div><div class="muted">${done} of ${j.total} done${failed ? ", " + failed + " failed" : ""}${(c.running || 0) + (c.verifying || 0) ? ", " + ((c.running || 0) + (c.verifying || 0)) + " running" : ""}</div></td>
+      <td>${esc(j.by)}</td><td>${ago(j.created)}</td><td>${btn}</td></tr>`;
+  }
+  return h + "</table>";
+}
+
+async function detail(id) {
+  const j = await getJSON("/api/jobs/" + encodeURIComponent(id));
+  $("detailTitle").textContent = `${j.id} ${j.name}: ${j.spec.argv.join(" ")}`;
+  let h = "<table><tr><th>Item</th><th>State</th><th>Machine</th><th>Tries</th><th>Last message</th></tr>";
+  for (const t of j.tasks) {
+    const last = (t.tries || [])[t.tries ? t.tries.length - 1 : 0];
+    h += `<tr><td>${esc(t.item.id)}</td><td class="${esc(t.state)}">${esc(t.state)}</td><td>${esc(t.node)}</td><td>${(t.tries || []).length}</td><td>${last && t.state !== "done" ? "<pre>" + esc((last.error || "") + "\n" + (last.log || "").slice(-600)) + "</pre>" : ""}</td></tr>`;
+  }
+  $("detailBody").innerHTML = h + "</table>";
+  $("detail").hidden = false;
+  $("detail").scrollIntoView({ behavior: "smooth" });
+}
+
+document.addEventListener("click", async (e) => {
+  const d = e.target.dataset;
+  try {
+    if (d.node) { await api("POST", `/api/nodes/${encodeURIComponent(d.node)}/${d.act}`); refresh(); }
+    if (d.cancel && confirm("Stop job " + d.cancel + "?")) { await api("POST", `/api/jobs/${encodeURIComponent(d.cancel)}/cancel`); refresh(); }
+    if (d.close) { await api("DELETE", "/api/sessions/" + encodeURIComponent(d.close)); refresh(); }
+    if (d.job) { e.preventDefault(); detail(d.job); }
+    if (d.zip) {
+      const b = await (await api("GET", `/api/jobs/${encodeURIComponent(d.zip)}/zip`)).blob();
+      const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = d.zip + ".zip"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }
+  } catch (err) { alert(err.message); }
+});
+
+async function refresh() {
+  try {
+    const [nodes, js, ss] = await Promise.all([getJSON("/api/nodes"), getJSON("/api/jobs"), getJSON("/api/sessions")]);
+    const on = nodes.filter((n) => n.state === "online");
+    const cores = on.reduce((a, n) => a + n.info.cores, 0), gpus = on.reduce((a, n) => a + (n.info.gpus || []).length, 0), mem = on.reduce((a, n) => a + n.info.freeMemMB, 0);
+    $("sum").textContent = `${on.length} of ${nodes.length} machines online, ${cores} cores, ${gpus} GPUs, ${gb(mem)} free memory`;
+    $("machines").innerHTML = machines(nodes);
+    $("sessions").innerHTML = sessions(ss);
+    $("jobs").innerHTML = jobs(js);
+  } catch (e) { if (e.message !== "unauthorized") $("sum").textContent = "hub not reachable: " + e.message; }
+}
+
+function start() {
+  if (!token) return showLogin();
+  $("login").hidden = true; $("app").hidden = false;
+  $("invite").hidden = !isAdmin();
+  refresh();
+}
+setInterval(() => { if (token && !$("app").hidden) refresh(); }, 2500);
+start();
+</script>
+</body>
+</html>

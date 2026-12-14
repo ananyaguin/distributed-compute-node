@@ -64,13 +64,20 @@ func (c *Client) RelayAs(ctx context.Context, session, conn string) (net.Conn, e
 		if err != nil {
 			continue
 		}
-		host := u.Host
-		if u.Port() == "" {
-			host = net.JoinHostPort(u.Hostname(), "443")
+		host, nd := u.Host, &net.Dialer{Timeout: 10 * time.Second}
+		var nc net.Conn
+		if u.Scheme == "http" {
+			if u.Port() == "" {
+				host = net.JoinHostPort(u.Hostname(), "80")
+			}
+			nc, err = nd.DialContext(ctx, "tcp", host)
+		} else {
+			if u.Port() == "" {
+				host = net.JoinHostPort(u.Hostname(), "443")
+			}
+			cfg.ServerName = u.Hostname()
+			nc, err = (&tls.Dialer{NetDialer: nd, Config: cfg}).DialContext(ctx, "tcp", host)
 		}
-		cfg.ServerName = u.Hostname()
-		d := tls.Dialer{NetDialer: &net.Dialer{Timeout: 10 * time.Second}, Config: cfg}
-		nc, err := d.DialContext(ctx, "tcp", host)
 		if err != nil {
 			lastErr = err
 			continue
