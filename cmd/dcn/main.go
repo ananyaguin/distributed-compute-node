@@ -128,7 +128,7 @@ func main() {
 	case "info":
 		err = cmdInfo()
 	case "version", "-v", "--version":
-		fmt.Println("dcn", hub.Version)
+		fmt.Println("SWARM AI", hub.Version)
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 	default:
