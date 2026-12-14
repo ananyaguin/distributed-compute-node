@@ -22,6 +22,8 @@ type NodeInfo struct {
 	GPUs      []GPU             `json:"gpus,omitempty"`
 	Tools     map[string]string `json:"tools,omitempty"` // tool name -> version line
 	OnBattery bool              `json:"onBattery,omitempty"`
+	CPUPct    int               `json:"cpuPct"`             // whole machine's CPU in use now, -1 if unknown
+	OwnerPct  int               `json:"ownerPct"`           // of that, what the owner's own programs use
 	Apps      []string          `json:"apps,omitempty"`     // apps this machine can run for others
 	Display   string            `json:"display,omitempty"`  // how it shows them: xpra, rdp or vnc
 	Addrs     []string          `json:"addrs,omitempty"`    // host:port of its tunnel for direct links

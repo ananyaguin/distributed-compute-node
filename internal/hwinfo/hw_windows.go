@@ -52,3 +52,14 @@ func onBattery() bool {
 	}
 	return p.ACLineStatus == 0
 }
+
+var getSystemTimes = kernel32.NewProc("GetSystemTimes")
+
+func cpuNow() int {
+	var idle, kernel, user syscall.Filetime // kernel time includes idle time
+	if r, _, _ := getSystemTimes.Call(uintptr(unsafe.Pointer(&idle)), uintptr(unsafe.Pointer(&kernel)), uintptr(unsafe.Pointer(&user))); r == 0 {
+		return -1
+	}
+	t := func(f syscall.Filetime) uint64 { return uint64(f.HighDateTime)<<32 | uint64(f.LowDateTime) }
+	return sinceLast(t(idle), t(kernel)+t(user))
+}

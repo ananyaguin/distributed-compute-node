@@ -410,3 +410,18 @@ func TestSlowMachineLeavesAJobsTailToFasterOnes(t *testing.T) {
 		t.Fatal("fast machine got nothing")
 	}
 }
+
+func TestBusyOwnerGetsFewerTasks(t *testing.T) {
+	in := machine("pc", 8, 0)
+	if got := Slots(in); got != 8 {
+		t.Fatalf("idle machine offers %d slots, want 8", got)
+	}
+	in.OwnerPct = 50
+	if got := Slots(in); got != 4 {
+		t.Fatalf("owner using half the CPU: %d slots, want 4", got)
+	}
+	in.OwnerPct = 95
+	if got := Slots(in); got != 0 {
+		t.Fatalf("owner using the whole machine: %d slots, want 0", got)
+	}
+}

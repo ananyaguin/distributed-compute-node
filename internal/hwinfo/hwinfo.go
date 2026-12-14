@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"dcn/internal/api"
@@ -99,6 +100,23 @@ func Static(name string, cpuShare int, tools []Tool) api.NodeInfo {
 func Refresh(in *api.NodeInfo) {
 	_, in.FreeMemMB = memory()
 	in.OnBattery = onBattery()
+	in.CPUPct = cpuNow()
+}
+
+var cpuMu sync.Mutex
+var lastIdle, lastTotal uint64
+
+// sinceLast turns cumulative idle and total CPU times into the percent busy since the last call.
+func sinceLast(idle, total uint64) int {
+	cpuMu.Lock()
+	defer cpuMu.Unlock()
+	di, dt := idle-lastIdle, total-lastTotal
+	first := lastTotal == 0
+	lastIdle, lastTotal = idle, total
+	if first || dt == 0 || di > dt {
+		return 0
+	}
+	return int(100 * (dt - di) / dt)
 }
 
 func nvidia() []api.GPU {

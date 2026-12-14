@@ -125,8 +125,17 @@ func (s *State) online(n *Node, now time.Time) bool {
 	return now.Sub(n.LastSeen) <= OfflineAfter && !n.Paused && !n.Quarantined
 }
 
-// Slots is how many CPU cores a machine offers to tasks.
+// Slots is how many CPU cores a machine gives to tasks right now.
 func Slots(info api.NodeInfo) int {
+	if info.OwnerPct <= 0 {
+		return Offered(info)
+	}
+	// The owner comes first: cores their own programs use are not given out.
+	return max(0, min(Offered(info), info.Cores*(100-info.OwnerPct)/100))
+}
+
+// Offered is how many tasks a machine takes when its owner is not using it.
+func Offered(info api.NodeInfo) int {
 	share := info.CPUShare
 	if share <= 0 || share > 100 {
 		share = 100

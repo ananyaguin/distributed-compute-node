@@ -2,6 +2,7 @@ package hwinfo
 
 import (
 	"encoding/json"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -60,4 +61,14 @@ func gpus() []api.GPU {
 
 func onBattery() bool {
 	return strings.Contains(run(5*time.Second, "pmset", "-g", "batt"), "'Battery Power'")
+}
+
+// cpuNow adds up every process's CPU use, as ps reports it, over all cores.
+func cpuNow() int {
+	sum := 0.0
+	for _, l := range strings.Fields(run(5*time.Second, "ps", "-A", "-o", "%cpu=")) {
+		v, _ := strconv.ParseFloat(l, 64)
+		sum += v
+	}
+	return min(100, int(sum/float64(runtime.NumCPU())))
 }

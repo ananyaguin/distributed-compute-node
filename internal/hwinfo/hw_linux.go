@@ -40,3 +40,20 @@ func onBattery() bool {
 	}
 	return false
 }
+
+func cpuNow() int {
+	b, _ := os.ReadFile("/proc/stat")
+	f := strings.Fields(strings.SplitN(string(b), "\n", 2)[0]) // cpu user nice system idle iowait ...
+	if len(f) < 5 {
+		return -1
+	}
+	var total, idle uint64
+	for i, v := range f[1:] {
+		n, _ := strconv.ParseUint(v, 10, 64)
+		total += n
+		if i == 3 || i == 4 {
+			idle += n
+		}
+	}
+	return sinceLast(idle, total)
+}

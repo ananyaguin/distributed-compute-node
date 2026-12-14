@@ -34,6 +34,7 @@ type Config struct {
 	OnClient    func(*client.Client)                                // lets LAN discovery update the hub address
 	StartApp    func(ctx context.Context, app string) (*App, error) // remote apps; nil = none
 	Tunnel      *tunnel.Server
+	OnTask      func(a api.Assignment, res *api.Result) // a task started (res nil) or finished
 }
 
 type running struct {
@@ -59,7 +60,7 @@ func Run(ctx context.Context, cfg Config) error {
 		cfg.RetryEvery = 3 * time.Second
 	}
 	if cfg.PollWait == 0 {
-		cfg.PollWait = 20 * time.Second
+		cfg.PollWait = 3 * time.Second // also how often the hub hears this machine's CPU use
 	}
 	if cfg.Exec == nil {
 		cfg.Exec = sandbox.Run
@@ -75,6 +76,7 @@ func Run(ctx context.Context, cfg Config) error {
 	connected := false
 	for ctx.Err() == nil {
 		req := api.PollRequest{Info: cfg.Info(), Running: w.held(), Sessions: w.sessionStatuses()}
+		req.Info.OwnerPct = ownerLoad(req.Info.CPUPct, req.Info.Cores, len(req.Running))
 		if cfg.Paused != nil {
 			req.Paused = cfg.Paused()
 		}
@@ -119,6 +121,17 @@ func Run(ctx context.Context, cfg Config) error {
 	return nil
 }
 
+// ownerLoad estimates how much of the CPU the owner's own programs use: the machine's use minus
+// one core for each swarm task.
+// ponytail: assumes each task keeps one core busy; measure the tasks' own CPU time if multi-core
+// tasks make machines back off too much.
+func ownerLoad(cpuPct, cores, tasks int) int {
+	if cpuPct < 0 || cores <= 0 {
+		return 0
+	}
+	return max(0, min(100, cpuPct-tasks*100/cores))
+}
+
 func sleep(ctx context.Context, d time.Duration) {
 	select {
 	case <-ctx.Done():
@@ -160,7 +173,13 @@ func (w *worker) start(parent context.Context, a api.Assignment) {
 		defer w.wg.Done()
 		defer cancel()
 		w.cfg.Logf("task %s (%s) started", a.TaskID, a.Item.ID)
+		if w.cfg.OnTask != nil {
+			w.cfg.OnTask(a, nil)
+		}
 		res := w.execute(ctx, a)
+		if w.cfg.OnTask != nil {
+			w.cfg.OnTask(a, &res)
+		}
 		w.mu.Lock()
 		aborted := r.aborted
 		w.mu.Unlock()
