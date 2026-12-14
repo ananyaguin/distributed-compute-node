@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -24,6 +25,7 @@ import (
 	"dcn/internal/apps"
 	"dcn/internal/auth"
 	"dcn/internal/client"
+	"dcn/internal/discover"
 	"dcn/internal/hub"
 	"dcn/internal/hwinfo"
 	"dcn/internal/node"
@@ -246,6 +248,9 @@ func cmdHub(args []string, withNode bool) error {
 	ctx, stop := signalContext()
 	defer stop()
 	go srv.Run(ctx)
+	if p, err := strconv.Atoi(port); err == nil {
+		go discover.Announce(ctx, secret.HubID(), p)
+	}
 	hs := &http.Server{Handler: srv.Handler(), TLSConfig: cert.ServerConfig(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		if err := hs.ServeTLS(ln, "", ""); err != nil && err != http.ErrServerClosed {
@@ -340,7 +345,15 @@ func runNode(ctx context.Context, a access) {
 			sp.AllowRead = append(sp.AllowRead, a.AllowRead...)
 			return sandbox.Run(ctx, sp)
 		},
-		Logf:     log.Printf,
+		Logf: log.Printf,
+		OnClient: func(c *client.Client) {
+			go discover.Listen(ctx, a.HubID, func(u string) {
+				if !slices.Contains(a.URLs, u) {
+					log.Printf("heard the hub at %s", u)
+					c.SetURLs(append([]string{u}, a.URLs...))
+				}
+			})
+		},
 		StartApp: start,
 		Tunnel:   tun,
 	})

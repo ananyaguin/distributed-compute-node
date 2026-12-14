@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -32,7 +33,9 @@ type Client struct {
 }
 
 func New(urls []string, fingerprint, token string) *Client {
+	// a short dial timeout: a machine away from home tries the hub's LAN address before its Tailscale one
 	tr := &http.Transport{TLSClientConfig: tlsutil.ClientConfig(fingerprint), ForceAttemptHTTP2: true, MaxIdleConnsPerHost: 8,
+		DialContext:         (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
 		TLSHandshakeTimeout: 10 * time.Second, IdleConnTimeout: 90 * time.Second}
 	return &Client{urls: urls, token: token, hc: &http.Client{Transport: tr}}
 }

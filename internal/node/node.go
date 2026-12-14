@@ -78,7 +78,11 @@ func Run(ctx context.Context, cfg Config) error {
 		if cfg.Paused != nil {
 			req.Paused = cfg.Paused()
 		}
-		resp, err := w.c.PollCtx(ctx, req, cfg.PollWait)
+		wait := cfg.PollWait
+		if !connected {
+			wait = 0 // answer at once, so the machine shows as connected right away
+		}
+		resp, err := w.c.PollCtx(ctx, req, wait)
 		if err != nil {
 			if ctx.Err() != nil {
 				break
