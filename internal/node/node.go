@@ -323,6 +323,9 @@ func (w *worker) upload(ctx context.Context, out string) ([]api.File, error) {
 
 // Expand fills the placeholders of a command for one item. Without a shell every argument stays one
 // argument whatever the item contains; with a shell, values are quoted for it.
+// self is this program: tasks may run it as {swarm}, for work built into SWARM AI.
+var self, _ = os.Executable()
+
 func Expand(argv []string, it api.Item, dir string, shell bool, goos string) []string {
 	file, name := "", it.ID
 	if len(it.Files) > 0 {
@@ -339,7 +342,7 @@ func Expand(argv []string, it api.Item, dir string, shell bool, goos string) []s
 		last = first
 	}
 	sub := strings.NewReplacer("{first}", q(first), "{last}", q(last), "{item}", q(it.Value), "{id}", q(it.ID), "{file}", q(file), "{name}", q(name),
-		"{out}", q(filepath.Join(dir, "out")), "{dir}", q(dir)).Replace
+		"{out}", q(filepath.Join(dir, "out")), "{dir}", q(dir), "{swarm}", q(self)).Replace
 	if !shell {
 		out := make([]string, len(argv))
 		for i, a := range argv {
