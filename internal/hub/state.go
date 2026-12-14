@@ -675,7 +675,37 @@ func (s *State) view(j *Job, withTasks bool) api.JobView {
 	if left := v.Total - v.Counts["done"] - v.Counts["failed"] - v.Counts["canceled"]; finished > 0 && left > 0 && j.Ended == nil {
 		v.EtaSec = int(int64(left)*(v.CPUMs/int64(finished))/int64(max(1, v.Counts["running"]))/1000) + 1
 	}
+	if j.Ended == nil {
+		v.Slow = s.stragglers(j, end)
+	}
 	return v
+}
+
+// stragglers lists running tasks that have taken over three times the job's usual task time (and
+// over five seconds), once three tasks have finished to learn what usual is.
+func (s *State) stragglers(j *Job, now time.Time) []api.Straggler {
+	var sum, n int64
+	for _, t := range j.Tasks {
+		if t.State == "done" && t.Result != nil {
+			sum, n = sum+t.Result.ElapsedMs, n+1
+		}
+	}
+	if n < 3 || sum == 0 {
+		return nil
+	}
+	usual := float64(sum) / float64(n)
+	var out []api.Straggler
+	for _, t := range j.Tasks {
+		if t.State != "running" || t.Lease == nil {
+			continue
+		}
+		ms := float64(now.Sub(t.Lease.Since).Milliseconds())
+		if ms > 3*usual && ms > 5000 {
+			out = append(out, api.Straggler{Item: t.Item.ID, Node: s.nameOf(t.Lease.Node), Sec: int(ms / 1000), Times: ms / usual})
+		}
+	}
+	sort.Slice(out, func(a, b int) bool { return out[a].Times > out[b].Times })
+	return out[:min(len(out), 5)]
 }
 
 // learn updates a machine's speed: how much faster than the job's average its task ran, smoothed

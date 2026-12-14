@@ -425,3 +425,23 @@ func TestBusyOwnerGetsFewerTasks(t *testing.T) {
 		t.Fatalf("owner using the whole machine: %d slots, want 0", got)
 	}
 }
+
+func TestFindsStragglers(t *testing.T) {
+	s := newState()
+	a := s.Join(machine("a", 4, 0), sec(0))
+	jid, _ := s.Submit(spec(5, api.Needs{}), "admin", sec(0))
+	got := poll(s, a, sec(0))
+	for _, x := range got[:3] { // three tasks done in 2 s each
+		r := done(x, "aa")
+		r.ElapsedMs = 2000
+		s.Report(a, r, sec(2))
+	}
+	j := s.byID[jid]
+	if slow := s.stragglers(j, sec(4)); len(slow) != 0 {
+		t.Fatalf("4 s in, nothing is slow yet: %+v", slow)
+	}
+	slow := s.stragglers(j, sec(10))
+	if len(slow) != 1 || slow[0].Node != "a" || slow[0].Times < 4 {
+		t.Fatalf("10 s in, the running task is 5x the usual 2 s: %+v", slow)
+	}
+}

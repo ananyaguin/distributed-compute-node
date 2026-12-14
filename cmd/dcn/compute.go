@@ -24,7 +24,9 @@ type fractal struct{ W, H, Strips, Iter, SS int }
 var demoFractal = fractal{W: 3840, H: 2160, Strips: 120, Iter: 20000, SS: 16}
 
 // rows returns the first row and the number of rows of strip s.
-func (f fractal) rows(s int) (int, int) { return s * f.H / f.Strips, (s+1)*f.H/f.Strips - s*f.H/f.Strips }
+func (f fractal) rows(s int) (int, int) {
+	return s * f.H / f.Strips, (s+1)*f.H/f.Strips - s*f.H/f.Strips
+}
 
 // strip renders strip s as RGB bytes, SS x SS samples per pixel.
 func (f fractal) strip(s int) []byte {

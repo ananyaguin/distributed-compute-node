@@ -164,6 +164,16 @@ type JobView struct {
 	CPUMs   int64          `json:"cpuMs"`  // time its finished tasks ran, added up
 	WallMs  int64          `json:"wallMs"` // time since it was submitted (until it ended)
 	EtaSec  int            `json:"etaSec"` // predicted seconds left, 0 if unknown or ended
+	Slow    []Straggler    `json:"slow,omitempty"`
+}
+
+// Straggler is a running task that takes far longer than the job's tasks usually do: its machine
+// may be overheating, swapping or busy with its owner's work.
+type Straggler struct {
+	Item  string  `json:"item"`
+	Node  string  `json:"node"`
+	Sec   int     `json:"sec"`
+	Times float64 `json:"times"` // how many times the usual task time
 }
 
 type NodeView struct {
