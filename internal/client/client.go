@@ -216,6 +216,11 @@ func (c *Client) Nodes() ([]api.NodeView, error) {
 	return v, err
 }
 
+// RemoveNode forgets a machine and refuses its token from then on.
+func (c *Client) RemoveNode(id string) error {
+	return c.do(context.Background(), "DELETE", "/api/nodes/"+url.PathEscape(id), nil, nil)
+}
+
 func (c *Client) Cancel(id string) error {
 	return c.do(context.Background(), "POST", "/api/jobs/"+url.PathEscape(id)+"/cancel", nil, nil)
 }

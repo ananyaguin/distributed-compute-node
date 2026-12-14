@@ -48,12 +48,9 @@ func landlockABI() int { return abiOnce() }
 // Level says how tasks are confined on this machine.
 func Level() string {
 	if v := landlockABI(); v > 0 {
-		if v >= 4 {
-			return fmt.Sprintf("landlock v%d (files and TCP)", v)
-		}
-		return fmt.Sprintf("landlock v%d (files only)", v)
+		return fmt.Sprintf("landlock v%d (files) and seccomp (network and local sockets)", v)
 	}
-	return "none (kernel without Landlock): tasks can read your files"
+	return "seccomp only (kernel without Landlock): tasks can read your files"
 }
 
 func fsAll(abi int) uint64 {
@@ -172,6 +169,12 @@ func init() {
 	if err := restrict(r); err != nil {
 		fmt.Fprintln(os.Stderr, "dcn sandbox:", err)
 		os.Exit(126)
+	}
+	if !r.Net {
+		if err := denySockets(); err != nil {
+			fmt.Fprintln(os.Stderr, "dcn sandbox:", err)
+			os.Exit(126)
+		}
 	}
 	env := []string{}
 	for _, kv := range os.Environ() {

@@ -342,3 +342,24 @@ func TestFailedTryNamesTheMachine(t *testing.T) {
 		t.Fatalf("try shows %q", v.Tasks[0].Tries[0].Node)
 	}
 }
+
+func TestRemovedMachineStaysOut(t *testing.T) {
+	s := New()
+	now := time.Unix(1000, 0)
+	id := s.Join(api.NodeInfo{Cores: 4}, now)
+	if err := s.Remove(id, now); err != nil {
+		t.Fatal(err)
+	}
+	if !s.Revoked(id) {
+		t.Fatal("removed machine not revoked")
+	}
+	s.Poll(id, api.PollRequest{Info: api.NodeInfo{Cores: 4}}, now) // a long-poll already in flight
+	if len(s.Nodes(now)) != 0 {
+		t.Fatal("a poll brought the removed machine back")
+	}
+	b, _ := s.Snapshot()
+	s2 := New()
+	if err := s2.Restore(b); err != nil || !s2.Revoked(id) {
+		t.Fatalf("revocation lost on restart: %v", err)
+	}
+}

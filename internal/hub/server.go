@@ -168,6 +168,11 @@ func (s *Server) auth(r *http.Request) (who, bool) {
 		return who{}, false
 	}
 	role, id, ok := s.cfg.Secret.Check(tok)
+	if ok && role == auth.RoleNode {
+		s.mu.Lock()
+		ok = !s.st.Revoked(id)
+		s.mu.Unlock()
+	}
 	return who{role, id}, ok
 }
 

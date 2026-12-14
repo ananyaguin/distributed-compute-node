@@ -163,15 +163,16 @@ func (w *worker) start(parent context.Context, a api.Assignment) {
 		res := w.execute(ctx, a)
 		w.mu.Lock()
 		aborted := r.aborted
+		w.mu.Unlock()
+		if !aborted && parent.Err() == nil {
+			w.cfg.Logf("task %s finished: exit %d %s", a.TaskID, res.ExitCode, res.Error)
+			w.report(parent, res) // still listed in polls meanwhile, so the hub keeps its lease
+		}
+		w.mu.Lock()
 		if w.runs[a.TaskID] == r {
 			delete(w.runs, a.TaskID)
 		}
 		w.mu.Unlock()
-		if aborted || parent.Err() != nil {
-			return
-		}
-		w.cfg.Logf("task %s finished: exit %d %s", a.TaskID, res.ExitCode, res.Error)
-		w.report(parent, res)
 	}()
 }
 

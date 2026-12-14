@@ -82,6 +82,7 @@ type Node struct {
 
 type State struct {
 	sessions map[string]*Session
+	revoked  map[string]bool
 	sseq     int
 	NewID    func() string
 	Lease    time.Duration // lease length; LeaseTTL unless a test shortens it
@@ -166,8 +167,15 @@ func (s *State) Remove(id string, now time.Time) error {
 	}
 	s.eachLeased(id, func(t *Task, _ *Job) { s.lose(t, now, "machine removed") })
 	delete(s.nodes, id)
+	if s.revoked == nil {
+		s.revoked = map[string]bool{}
+	}
+	s.revoked[id] = true // its token stays valid, so remember to refuse it
 	return nil
 }
+
+// Revoked says whether a machine was removed; its token is refused from then on.
+func (s *State) Revoked(id string) bool { return s.revoked[id] }
 
 func (s *State) strike(id string, now time.Time) {
 	n := s.nodes[id]
@@ -319,6 +327,9 @@ func (s *State) finish(j *Job, now time.Time) {
 // Poll is a machine's heartbeat: it renews the leases it still holds, returns what it must abort,
 // and gives it new tasks that fit its free capacity.
 func (s *State) Poll(id string, req api.PollRequest, now time.Time) api.PollResponse {
+	if s.revoked[id] { // removed while this poll waited
+		return api.PollResponse{}
+	}
 	n := s.node(id, now)
 	n.Info, n.LastSeen = req.Info, now
 	var resp api.PollResponse
@@ -652,9 +663,10 @@ func (s *State) Nodes(now time.Time) []api.NodeView {
 // ---------- persistence ----------
 
 type snapshot struct {
-	Seq   int     `json:"seq"`
-	Nodes []*Node `json:"nodes"`
-	Jobs  []*Job  `json:"jobs"`
+	Seq     int      `json:"seq"`
+	Nodes   []*Node  `json:"nodes"`
+	Jobs    []*Job   `json:"jobs"`
+	Revoked []string `json:"revoked,omitempty"`
 }
 
 func (s *State) Snapshot() ([]byte, error) {
@@ -663,6 +675,10 @@ func (s *State) Snapshot() ([]byte, error) {
 		sn.Nodes = append(sn.Nodes, n)
 	}
 	sort.Slice(sn.Nodes, func(a, b int) bool { return sn.Nodes[a].ID < sn.Nodes[b].ID })
+	for id := range s.revoked {
+		sn.Revoked = append(sn.Revoked, id)
+	}
+	sort.Strings(sn.Revoked)
 	return json.Marshal(sn)
 }
 
@@ -677,6 +693,10 @@ func (s *State) Restore(b []byte) error {
 	}
 	for _, j := range sn.Jobs {
 		s.byID[j.ID] = j
+	}
+	s.revoked = map[string]bool{}
+	for _, id := range sn.Revoked {
+		s.revoked[id] = true
 	}
 	return nil
 }

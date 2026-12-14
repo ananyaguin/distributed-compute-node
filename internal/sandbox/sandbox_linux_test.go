@@ -136,3 +136,37 @@ func TestGPUEncoderWorksInside(t *testing.T) {
 		t.Fatalf("exit %d %v %q", code, err, out)
 	}
 }
+
+func TestNoUDPOrLocalSocketsWithoutNet(t *testing.T) {
+	needLandlock(t, 1)
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("no python3")
+	}
+	sock := filepath.Join(t.TempDir(), "s")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			c.Close()
+		}
+	}()
+	for name, code := range map[string]string{
+		"udp":  `import socket; socket.socket(socket.AF_INET, socket.SOCK_DGRAM).sendto(b"x", ("127.0.0.1", 9))`,
+		"unix": `import socket,sys; socket.socket(socket.AF_UNIX).connect(sys.argv[1])`,
+	} {
+		argv := []string{"python3", "-c", code, sock}
+		if rc, out, _ := run(t, Spec{Argv: argv}); rc == 0 {
+			t.Errorf("%s worked without Net: %q", name, out)
+		}
+		if rc, out, err := run(t, Spec{Argv: argv, Net: true, AllowRead: []string{filepath.Dir(sock)}}); rc != 0 {
+			t.Errorf("%s failed with Net: exit %d %v %q", name, rc, err, out)
+		}
+	}
+}

@@ -58,6 +58,7 @@ Run work:
   dcn close <session>         close a remote app
   dcn status [job]            machines, jobs and apps, or one job in detail
   dcn cancel <job>            stop a job
+  dcn remove <machine>        drop a machine (lost or stolen); it cannot rejoin with its old token
   dcn invite [-minutes 60]    a new join code (on the hub machine)
   dcn dashboard               open the cluster's dashboard in a browser
 
@@ -98,6 +99,8 @@ func main() {
 		err = cmdStatus(args)
 	case "cancel":
 		err = cmdCancel(args)
+	case "remove":
+		err = cmdRemove(args)
 	case "invite":
 		err = cmdInvite(args)
 	case "service":
@@ -535,4 +538,28 @@ func cmdService(args []string) error {
 	}
 	fmt.Printf("dcn %s now starts at every login: %s\n", run[0], msg)
 	return nil
+}
+
+func cmdRemove(args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: dcn remove <machine>")
+	}
+	c, err := hubClient()
+	if err != nil {
+		return err
+	}
+	nodes, err := c.Nodes()
+	if err != nil {
+		return err
+	}
+	for _, n := range nodes {
+		if n.ID == args[0] || n.Info.Name == args[0] {
+			if err := c.RemoveNode(n.ID); err != nil {
+				return err
+			}
+			fmt.Printf("removed %s; it cannot connect again unless it joins with a new code\n", args[0])
+			return nil
+		}
+	}
+	return fmt.Errorf("no machine named %s", args[0])
 }

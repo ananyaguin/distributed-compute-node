@@ -139,10 +139,13 @@ host apps (direct app links). The dashboard is also on `http://127.0.0.1:7349` o
 
 - All traffic is encrypted. A self-hosted hub has its own certificate, and the join code carries
   its fingerprint, so machines refuse anything else.
-- Join codes expire (1 hour by default, `dcn invite --minutes N`). Each machine gets its own token.
-- On Linux each task runs under Landlock: it can read system folders and its tool's folder, write
-  only its own folder, and open no network connections unless the job allows them. Your home
-  folder is out of reach. `--allow-read <folder>` opens extra folders, such as a Python venv.
+- Join codes expire (1 hour by default, `dcn invite --minutes N`). Each machine gets its own token,
+  and `dcn remove <machine>` shuts out a lost or stolen one for good.
+- On Linux each task runs under Landlock and a seccomp filter: it can read system folders and its
+  tool's folder, write only its own folder, and cannot open network sockets (TCP or UDP) or talk
+  to local services such as D-Bus, the systemd user manager or the desktop. Your home folder is
+  out of reach. `--allow-read <folder>` opens extra folders, such as a Python venv. `--net` lifts
+  the network and local-socket limits, so use it only for jobs you trust.
 - On macOS tasks run under the system sandbox with the same intent. On Windows they run at idle
   priority in a job object with a memory limit, but can read your files: only join Windows
   machines you trust with your jobs.
