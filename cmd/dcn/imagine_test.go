@@ -2,8 +2,10 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"dcn/internal/hub"
@@ -35,5 +37,24 @@ func TestImagegenIsAToolOnceSetUp(t *testing.T) {
 	os.WriteFile(filepath.Join(imagineDir(), "ready"), []byte("sd-turbo\n"), 0o644)
 	if tl, ok := imagegenTool(); !ok || tl.Name != "imagegen" {
 		t.Fatalf("after setup: %+v %v", tl, ok)
+	}
+}
+
+func TestImagineRunsInsideTheVenv(t *testing.T) {
+	py, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("no python3")
+	}
+	dir := t.TempDir()
+	if out, err := exec.Command(py, "-m", "venv", "--without-pip", filepath.Join(dir, "venv")).CombinedOutput(); err != nil {
+		t.Fatalf("venv: %v %s", err, out)
+	}
+	cmd := &exec.Cmd{Path: venvPython(dir), Args: pythonArgv(dir, "-c", "import sys; print(sys.prefix)")}
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(string(out)); got != filepath.Join(dir, "venv") {
+		t.Fatalf("python ran outside the venv: %s", got)
 	}
 }

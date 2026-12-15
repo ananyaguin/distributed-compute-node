@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -291,7 +292,8 @@ func (w *worker) execute(ctx context.Context, a api.Assignment) api.Result {
 }
 
 func gpuEnv(a api.Assignment) []string {
-	if !a.Needs.GPU {
+	// imagegen (AI pictures) uses the GPU if there is one and queues for it itself
+	if !a.Needs.GPU && !slices.Contains(a.Needs.Tools, "imagegen") {
 		return []string{"CUDA_VISIBLE_DEVICES="} // keep CPU tasks off the GPU
 	}
 	return nil

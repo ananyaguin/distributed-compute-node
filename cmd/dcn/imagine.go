@@ -46,7 +46,7 @@ func imagegenTool() (hwinfo.Tool, bool) {
 // imagineSpec is a job that paints n pictures of prompt, imagesPerTask seeds per task.
 func imagineSpec(prompt string, n int) api.JobSpec {
 	sp := api.JobSpec{Name: "imagine", Argv: []string{"{swarm}", "compute", "imagine", prompt, "{item}", "{out}"},
-		Needs: api.Needs{Tools: []string{"imagegen"}, CPUs: 4, MemMB: 4000}, TimeoutSec: 1800}
+		Needs: api.Needs{Tools: []string{"imagegen"}, CPUs: 4, MemMB: 6000}, TimeoutSec: 1800}
 	for a := 0; a < n; a += imagesPerTask {
 		b := min(n, a+imagesPerTask) - 1
 		sp.Items = append(sp.Items, api.Item{ID: strconv.Itoa(a), Value: fmt.Sprintf("%d-%d", a, b)})
@@ -72,7 +72,12 @@ func computeImagine(args []string) error {
 	}
 	env := append(os.Environ(), "HF_HUB_OFFLINE=1", "TRANSFORMERS_OFFLINE=1", "PYTHONNOUSERSITE=1")
 	// replace this process (where the OS can), so the sandbox's /proc/self rule still holds for CUDA
-	return execReplace(venvPython(dir), []string{"python", "-c", imagineScript, args[0], args[1], args[2], filepath.Join(dir, "model")}, env)
+	return execReplace(venvPython(dir), pythonArgv(dir, "-c", imagineScript, args[0], args[1], args[2], filepath.Join(dir, "model")), env)
+}
+
+// pythonArgv is the argv for the venv's python. argv[0] must be its full path: python finds its venv from it.
+func pythonArgv(dir string, args ...string) []string {
+	return append([]string{venvPython(dir)}, args...)
 }
 
 // cmdImagine sends an imagine job and saves the pictures.
@@ -104,11 +109,7 @@ func cmdImagine(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := c.Collect(v, *out); err != nil {
-		return err
-	}
-	fmt.Printf("saved in %s\n", *out)
-	return nil
+	return finish(c, v, *out)
 }
 
 // cmdSetupAI installs Python packages and the SD-Turbo model (a few GB) so this machine can take
@@ -152,6 +153,9 @@ func cmdSetupAI(args []string) error {
 	get := `import sys, torch
 from diffusers import AutoPipelineForText2Image
 AutoPipelineForText2Image.from_pretrained("stabilityai/sd-turbo", variant="fp16", torch_dtype=torch.float16).save_pretrained(sys.argv[1])`
+	cache := filepath.Join(dir, "download") // not ~/.cache: the saved model is the only copy kept
+	os.Setenv("HF_HOME", cache)
+	defer os.RemoveAll(cache)
 	if err := run("Downloading the SD-Turbo model (about 2.5 GB)", vpy, "-c", get, filepath.Join(dir, "model")); err != nil {
 		return err
 	}

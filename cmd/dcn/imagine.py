@@ -30,3 +30,10 @@ for seed in range(first, last + 1):
     img = pipe(prompt, num_inference_steps=1, guidance_scale=0.0, width=512, height=512, generator=g).images[0]
     img.save(os.path.join(out, "img-%04d.png" % seed))
     print("seed %d done on %s" % (seed, dev), flush=True)
+
+# free the GPU before the next task gets the lock: at exit Python would drop the lock first
+del pipe
+if dev == "cuda":
+    torch.cuda.empty_cache()
+if lock:
+    lock.close()

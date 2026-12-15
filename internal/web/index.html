@@ -280,7 +280,7 @@ $("showBtn").onclick = async () => {
 // same job as swarm imagine (cmd/dcn/imagine.go): 4 pictures per task
 function imagineJob(prompt, n) {
   const items = []; for (let a = 0; a < n; a += 4) items.push({ id: String(a), value: `${a}-${Math.min(n, a + 4) - 1}` });
-  return { name: "imagine", argv: ["{swarm}", "compute", "imagine", prompt, "{item}", "{out}"], needs: { tools: ["imagegen"], cpus: 4, memMB: 4000 }, timeoutSec: 1800, items };
+  return { name: "imagine", argv: ["{swarm}", "compute", "imagine", prompt, "{item}", "{out}"], needs: { tools: ["imagegen"], cpus: 4, memMB: 6000 }, timeoutSec: 1800, items };
 }
 $("go2").onclick = async () => {
   const prompt = $("prompt").value.trim();

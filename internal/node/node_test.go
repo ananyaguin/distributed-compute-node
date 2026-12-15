@@ -39,3 +39,17 @@ func TestExpandFirstAndLastOfAChunk(t *testing.T) {
 		t.Fatal(one)
 	}
 }
+
+func TestOnlyGPUAndAIPictureTasksSeeTheGPU(t *testing.T) {
+	hide := []string{"CUDA_VISIBLE_DEVICES="}
+	if got := gpuEnv(api.Assignment{}); !reflect.DeepEqual(got, hide) {
+		t.Fatalf("cpu task: %q", got)
+	}
+	if got := gpuEnv(api.Assignment{Needs: api.Needs{GPU: true}}); got != nil {
+		t.Fatalf("gpu task: %q", got)
+	}
+	// AI pictures use the GPU when there is one and the CPU otherwise; imagine.py queues for the GPU itself
+	if got := gpuEnv(api.Assignment{Needs: api.Needs{Tools: []string{"imagegen"}}}); got != nil {
+		t.Fatalf("imagegen task: %q", got)
+	}
+}
